@@ -115,6 +115,7 @@
   .row label { flex: 1; min-width: 0; }
   .row label small { display: block; color: var(--dim); font-size: 12px; }
   .row input[type=number] { width: 104px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+  textarea.ask { width: 100%; margin-top: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; resize: vertical; }
   .unit { color: var(--dim); font-size: 12px; width: 44px; }
   .list { margin: 0; padding: 0; list-style: none; }
   .list li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
@@ -439,6 +440,21 @@
     sect(T('席位表', 'Seat lists'), (s.seatLists || []).map(function (p) { return [p, '']; }));
     sect(T('记忆文件夹', 'Memory folders'), (s.memoryDirs || []).map(function (p) { return [p, '']; }));
     (r.notes || []).forEach(function (t) { inner.appendChild(el('div', 'note', t)); });
+    inner.appendChild(el('div', 'cap', T('想增减检查范围？用大白话说', 'Want to change what is checked? Say it in plain words')));
+    var ta = el('textarea', 'ask'); ta.rows = 2; ta.maxLength = 600; ta.value = state.ask || '';
+    ta.placeholder = T('例如：把 ~/项目/规则.md 加进来，上限 50 行；别再查 xxx 文件夹的记忆', 'e.g. add ~/project/rules.md with a 50-line limit; stop reading the memories in folder xxx');
+    ta.oninput = function () { state.ask = ta.value; };
+    inner.appendChild(ta);
+    var acts = el('div', 'actions');
+    var go = el('button', 'btn', state.busy === 'scope' ? T('已交给助手…', 'Handed over…') : T('交给助手改配置', 'Have the assistant change it'));
+    go.disabled = !state.bound || !!state.busy;
+    go.onclick = function () {
+      var text = (state.ask || '').trim();
+      if (!text) { toast(T('先写一句想怎么调', 'Say what to change first')); return; }
+      send('scope', text).then(function (ok) { if (ok) { state.ask = ''; } });
+    };
+    acts.appendChild(go); inner.appendChild(acts);
+    inner.appendChild(el('div', 'note', T('助手只改体检的配置文件（改前备份），不动任何规则、笔记和记忆。', 'The assistant edits only the checkup’s config file (backed up first) — no rule, note or memory file.')));
     d.appendChild(inner);
     return d;
   }
@@ -495,7 +511,7 @@
     state.busy = id; state.busyAt = Date.now(); render();
     var before = state.report ? state.report.generatedAt : '';
     return sp.session.send(id, selection).then(function () {
-      toast(id === 'fix' ? T('已交给助手，进展看会话', 'Handed over — follow it in the session') : T('助手正在跑体检，稍等片刻', 'The assistant is running the checkup'));
+      toast(id === 'fix' || id === 'scope' ? T('已交给助手，进展看会话', 'Handed over — follow it in the session') : T('助手正在跑体检，稍等片刻', 'The assistant is running the checkup'));
       var tries = 0;
       var t = setInterval(function () {
         tries++;
@@ -519,7 +535,7 @@
       if (!r || !Array.isArray(r.findings)) return;
       if (!state.report || state.report.generatedAt !== r.generatedAt) {
         state.report = r;
-        if (state.busy === 'run' || state.busy === 'settings') state.busy = null;
+        if (state.busy === 'run' || state.busy === 'settings' || state.busy === 'scope') state.busy = null;
         render();
         status(r);
       }

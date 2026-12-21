@@ -36,7 +36,9 @@ Everything it reads and every threshold is in one file, `~/.config/rules-checkup
 - `memoryDirs`, `sessions.maxContextTokens`, `sessions.recentDays`, `memory.staleDays`, `warnRatio`.
 - `aliases` (other spellings of an assistant), `watchNames` (names that must not appear), `ignore` (finding ids to leave out).
 
-Numbers can be changed without opening the file: `node scripts/checkup.mjs --set sessions.maxContextTokens=400000` (the old config is backed up first). Adding files to `ruleFiles` is an edit of the config file: show the person the change before making it.
+When the person asks to change what is checked (the panel's text box, or in chat): edit only this config file, back it up first as `config.json.bak-<YYYYMMDD-HHMMSS>`, check that every path you add exists, keep it valid JSON, then run the checkup again.
+
+Numbers can be changed without opening the file: `node scripts/checkup.mjs --set sessions.maxContextTokens=400000` (the old config is backed up first).
 
 ## Rules for you
 

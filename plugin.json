@@ -1,6 +1,6 @@
 {
   "name": "rules-checkup",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A read-only health check for the rules, rosters, notes and memories a multi-assistant space runs on. Finds rules that point at assistants who are gone or switched off, files past their size limit, very long sessions and stale memories. The scan is a plain script: no model calls, nothing edited.",
   "author": {
     "name": "Rick"
@@ -62,6 +62,12 @@
                 "title": "Change the settings",
                 "titleZh": "修改设置",
                 "prompt": "[Rules Checkup · settings] The person changed the checkup's thresholds in the panel. Apply exactly the values below with the checkup script of the `rules-checkup` skill, one `--set key=value` per value, in a single run that also refreshes the panel: `node <script> --set sessions.maxContextTokens=<n> --set sessions.recentDays=<n> --set memory.staleDays=<n> --push --json` (only the keys given below). The script backs the config up before writing it. Change nothing else. If its output lacks `\"pushed\":true`, call the tool `rules_checkup_report_result` with `report` set to the printed JSON. Then confirm in one sentence in the person's language.\n\nThe new values:{selection}"
+              },
+              {
+                "id": "scope",
+                "title": "Change what is checked",
+                "titleZh": "调整检查范围",
+                "prompt": "[Rules Checkup · scope] The person wants to change WHAT the checkup reads, or a per-file limit, described below in their own words. Rules:\n- Edit only the checkup's config file, `~/.config/rules-checkup/config.json` (if it is missing, create it first with `node <script> --init`, the script being `scripts/checkup.mjs` of the `rules-checkup` skill).\n- First copy it beside itself as `config.json.bak-<YYYYMMDD-HHMMSS>`.\n- Make the smallest change to `ruleFiles`, `seatLists`, `memoryDirs`, `aliases`, `watchNames` or `ignore` that does what they ask; the keys are explained in the `rules-checkup` skill. Keep the file valid JSON.\n- Check that every path you add exists on this computer. If one does not, or the request is unclear, change nothing and ask.\n- Touch no other file: no rule, note or memory file is edited here.\n- Then run `node <script> --push --json` so the panel shows the new result (if its output lacks `\"pushed\":true`, call the tool `rules_checkup_report_result` with `report` set to the printed JSON).\n- Answer in the person's language, plainly: what you changed in the config, the backup's path, and what the new checkup says.\n\nWhat the person asked for:{selection}"
               }
             ]
           }
