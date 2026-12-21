@@ -2,6 +2,8 @@
   "name": "rules-checkup",
   "version": "0.1.2",
   "description": "A read-only health check for the rules, rosters, notes and memories a multi-assistant space runs on. Finds rules that point at assistants who are gone or switched off, files past their size limit, very long sessions and stale memories. The scan is a plain script: no model calls, nothing edited.",
+  "homepage": "https://github.com/Rick-Hlp/rules-checkup",
+  "repository": "https://github.com/Rick-Hlp/rules-checkup",
   "author": {
     "name": "Rick"
   },

@@ -22,7 +22,7 @@ The scan is one plain script: no model calls, no network, and it never edits wha
 
 ## Install
 
-In Mira: Settings › Plugins › Mira plugins › Add your own › Add from Git, and give this repository's address; or download it and choose Add from local folder. Then approve it on its card.
+In Mira: Settings › Plugins › Mira plugins › Add your own › Add from Git, and enter `Rick-Hlp/rules-checkup`; or download it and choose Add from local folder. Then approve it on its card.
 
 The panel needs Mira desktop or web. The script needs Node 22 or later; without Node, Mira's own runtime runs it (see "Run it without an assistant").
 
