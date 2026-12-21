@@ -7,15 +7,11 @@ description: Run a read-only health check of the rules, assistant roster, notes 
 
 `scripts/checkup.mjs` (beside this file) is the whole check: one plain Node script with no dependencies. It calls no model and uses no network, and it never edits what it checks. Run it; do not redo its checks by reading the files yourself.
 
-```sh
-node scripts/checkup.mjs --push          # plain-language report, and show it in the Rules Checkup panel
-node scripts/checkup.mjs --push --json   # the same as one JSON line (what the panel's buttons ask for)
-node scripts/checkup.mjs --quiet-if-clean --push   # for a schedule: prints nothing unless something new needs a look
-```
+- macOS/Linux: `sh scripts/run.sh --push --json`.
+- Windows PowerShell: `& '.\scripts\run.ps1' --push --json`.
+- Directly with Node 22+: `node scripts/checkup.mjs --push --json`.
 
-It runs the same on macOS, Windows and Linux; paths in the config may be written with `/` and `~` on all three.
-
-Where `node` is missing, Mira's own runtime runs it: `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira scripts/checkup.mjs …` (Windows: `%LOCALAPPDATA%\Programs\Mira\Mira.exe`).
+Quote the script path if needed and use the active installed skill version. The launchers check Node first, then the Mira runtime. Set `MIRASIM_RUNTIME` to the executable or AppImage for a custom install. Omit `--json` for a readable terminal report, or add `--quiet-if-clean` on a schedule to print only when a new item needs action.
 
 If the output says the panel could not be reached (`"pushed":false`), call the tool `rules_checkup_report_result` with `report` set to the JSON from `--json`.
 
@@ -26,12 +22,12 @@ If the output says the panel could not be reached (`"pushed":false`), call the t
 | Roster | Rule files and seat lists that name an assistant who is no longer on the roster; notes files whose owner is gone |
 | Status | Text that calls a live assistant switched off, or still routes to one that is off. The roster's live state is the truth |
 | Size | Rule and notes files over (or close to) their limit of lines, characters or numbered rules |
-| Sessions | Recent sessions whose context grew past the limit |
+| Sessions | Recent running sessions over the context limit, with separate usage references for other long sessions |
 | Memory | Index lines pointing at missing files, memories missing from the index, undated memories, lines whose stated end date has passed, "temporary" lines left too long |
 
 ## Settings
 
-Everything it reads and every threshold is in one file, `~/.config/rules-checkup/config.json` (`--init` writes a starter; `--config FILE` uses another). Nothing about a particular space is built in.
+Run the launcher with `--rule-files --json` to find the config file and expand its rule inputs without writing state. The config directory uses `RULES_CHECKUP_HOME` when set. The desktop defaults are `~/.config/rules-checkup` on macOS, absolute `$XDG_CONFIG_HOME/rules-checkup` when set on Linux, and `%APPDATA%\rules-checkup` on Windows. An existing legacy config remains readable. `--init` writes a starter and `--config FILE` uses the requested file.
 
 - `ruleFiles`: the files to read, each with optional `maxLines` / `maxChars` / `maxItems`; `kind: "notes"` marks per-assistant notes named `<id>.md`.
 - `seatLists`: JSON files that list assistant ids, with the `keys` of the arrays to read.
@@ -41,6 +37,10 @@ Everything it reads and every threshold is in one file, `~/.config/rules-checkup
 When the person asks to change what is checked (the panel's text box, or in chat): edit only this config file, back it up first as `config.json.bak-<YYYYMMDD-HHMMSS>`, check that every path you add exists, keep it valid JSON, then run the checkup again.
 
 Numbers can be changed without opening the file: `node scripts/checkup.mjs --set sessions.maxContextTokens=400000` (the old config is backed up first).
+
+## Check rule conflicts on request
+
+Use `--rule-files --json` with the requested config. Read every accessible resolved rule file in full as review material. Report contradictions, scope and precedence issues, and clearly unreasonable clauses with file and line references, impact, suggested wording, and any files you could not read. Respond in the session without modifying files or pushing a new report.
 
 ## Rules for you
 

@@ -9,12 +9,13 @@ function isReport(r) {
 function statusOf(report) {
   var s = report.summary;
   var zh = report.lang === 'zh';
-  if (!s.total) return { short: zh ? '正常' : 'OK', line: zh ? '规矩体检：一切正常' : 'Rules Checkup: all clear' };
+  var action = s.action == null ? s.high + s.mid : s.action;
+  var reminders = s.reminders == null ? s.low : s.reminders;
   return {
-    short: String(s.high + s.mid),
+    short: action ? String(action) : zh ? '正常' : 'OK',
     line: zh
-      ? '规矩体检：' + s.high + ' 项要处理，' + s.mid + ' 项建议看看，' + s.low + ' 项小提醒'
-      : 'Rules Checkup: ' + s.high + ' to fix, ' + s.mid + ' worth a look, ' + s.low + ' minor',
+      ? '规矩体检：' + action + ' 项待处理，' + reminders + ' 项提醒'
+      : 'Rules Checkup: ' + action + ' to address, ' + reminders + ' reminders',
   };
 }
 

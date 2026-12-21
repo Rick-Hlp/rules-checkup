@@ -6,7 +6,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runCheckup, withDiff, renderText, loadConfig, glob } from '../skills/rules-checkup/scripts/checkup.mjs';
+import { runCheckup, withDiff, renderText, loadConfig, glob, dataDir, expand } from '../skills/rules-checkup/scripts/checkup.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const script = path.join(root, 'skills/rules-checkup/scripts/checkup.mjs');
@@ -35,7 +35,8 @@ w('rules/routing.md', [
 w('rules/floor.md', Array.from({ length: 6 }, (_, i) => (i + 1) + '. Rule ' + (i + 1)).join('\n') + '\n');
 w('rules/near.md', 'x'.repeat(95));
 w('rules/floor.md.bak-20260101', '- send it to `old-bot`\n');
-w('notes/lead.md', Array.from({ length: 12 }, (_, i) => '- 2026-06-0' + (i % 9 + 1) + ' did a thing with old-bot').join('\n') + '\n');
+w('notes/lead.md', Array.from({ length: 12 }, (_, i) => '- 2026-06-0' + (i % 9 + 1) + ' did a thing with old-bot and OLD-BOT, also Old Faithful').join('\n') + '\n');
+w('notes/OLD-BOT.md', '- retired\n');
 w('notes/lead.archive.md', '- old-bot\n'.repeat(99));
 w('notes/vanished.md', '- nothing\n');
 w('pools.json', JSON.stringify({ roles: { a: { primary: ['lead', 'nobody'], backup: ['night'] } }, forbidden: ['night'] }));
@@ -60,7 +61,7 @@ const cfgFile = w('cfg/config.json', JSON.stringify({
     { path: path.join(tmp, 'notes/*.md'), kind: 'notes', maxLines: 10, exclude: ['*.archive.md'] },
   ],
   seatLists: [{ path: path.join(tmp, 'pools.json'), keys: ['primary', 'backup', 'forbidden'] }],
-  memoryDirs: [path.join(tmp, 'memory')],
+  memoryDirs: [path.join(tmp, 'memory')], watchNames: ['OLD-BOT'],
   sessions: { dir: path.join(tmp, 'sessions'), maxContextTokens: 300000, recentDays: 7 },
 }));
 
@@ -76,14 +77,15 @@ ok('a gone assistant in a rule file is a high finding (by id and by name: one fi
   assert.match(r.findings.find((f) => f.check === 'roster' && /routing\.md/.test(f.file)).detail, /^2 place/);
 });
 ok('a backup copy of a rule file is never read', () => assert.ok(!r.findings.some((f) => /\.bak/.test(f.file || ''))));
-ok('a live assistant called switched off is flagged', () => assert.ok(has('status', 'mid', /"Coder Two" is switched off, but the roster has it on/)));
+ok('a live assistant called switched off is high risk', () => assert.ok(has('status', 'high', /"Coder Two" is switched off, but the roster has it on/)));
 ok('a switched-off assistant still routed to is flagged once, not on the line that says it is off', () => {
   const f = r.findings.find((x) => /"Night Owl" is switched off on the roster but still used/.test(x.title));
   assert.ok(f); assert.match(f.detail, /^1 place/); assert.equal(f.line, 5);
 });
 ok('a plain word equal to a short id is not a mention', () => assert.equal(count(/Lead Bot/), 0));
-ok('seat list: unknown id is high, switched-off id is mid, the forbidden list is left alone', () => {
+ok('seat list: unknown and switched-off ids are high, the forbidden list is left alone', () => {
   assert.ok(has('roster', 'high', /"nobody"/));
+  assert.ok(has('status', 'high', /Seat list names "Night Owl"/));
   assert.equal(count(/Seat list names "Night Owl"/), 1);
 });
 ok('limits: over is flagged with a meter, near is a low warning', () => {
@@ -93,14 +95,78 @@ ok('limits: over is flagged with a meter, near is a low warning', () => {
   assert.ok(has('limit', 'mid', /lead\.md is over its limit: 12 lines/));
 });
 ok('notes: a file with no owner is flagged; history lines about a gone assistant are only a low note; archives are skipped', () => {
-  assert.ok(has('roster', 'mid', /Notes with no owner: vanished\.md/));
+  assert.ok(has('roster', 'low', /Notes with no owner: vanished\.md/));
   assert.ok(has('roster', 'low', /no longer on the roster.*lead\.md/));
   assert.ok(!r.findings.some((f) => /archive/.test(f.file || '')));
 });
-ok('sessions: only a recent session whose LAST reading is over the limit', () => {
-  const s = r.findings.filter((f) => f.check === 'session');
+ok('sessions: recently completed long sessions only appear in usage, based on the latest reading', () => {
+  const s = r.usage;
   assert.equal(s.length, 1); assert.match(s[0].file, /s-long$/); assert.match(s[0].title, /650k/);
+  assert.ok(!r.findings.some((f) => f.check === 'session'));
+  assert.equal(r.summary.penalties.activeSessions, 0);
   assert.equal(r.checked.sessions, 2);
+});
+ok('sessions: a recent running session is scored even if 20 completed sessions used more', () => {
+  const dir = 'activity/agent';
+  for (let i = 0; i < 21; i++) {
+    const f = w(dir + '/past-' + i + '/turns.jsonl', turn(950000));
+    fs.utimesSync(f, new Date(now - 1000), new Date(now - 1000));
+    w(dir + '/past-' + i + '/record.json', JSON.stringify({ runState: 'completed' }));
+  }
+  for (const [id, age] of [['running', 1000], ['stuck', 2 * 864e5]]) {
+    const f = w(dir + '/' + id + '/turns.jsonl', turn(410000));
+    fs.utimesSync(f, new Date(now - age), new Date(now - age));
+    w(dir + '/' + id + '/record.json', JSON.stringify({ runState: 'running' }));
+  }
+  const c = runCheckup({ ...cfg, ruleFiles: [], seatLists: [], memoryDirs: [], sessions: { dir: path.join(tmp, 'activity') } }, { now });
+  assert.equal(c.usage.length, 20);
+  assert.equal(c.summary.recentUsage, 22);
+  assert.equal(c.summary.action, 1);
+  assert.match(c.findings[0].file, /running$/);
+  assert.equal(c.summary.score, 97);
+});
+ok('repeated spellings on one line and case variants across backups, watch names and notes deduplicate', () => {
+  const f = r.findings.filter((f) => f.check === 'roster' && /lead\.md$/.test(f.file));
+  assert.equal(f.length, 1);
+  assert.match(f[0].detail, /^12 place\(s\) \(line 1, 2, 3, 4, 5, 6…\)/);
+});
+ok('weights: a broken route costs 12, note overages are capped at 4, low warnings at 2', () => {
+  for (let i = 0; i < 8; i++) w('weighted/seat-' + i + '.md', 'one\ntwo\nthree\n');
+  const locals = Array.from({ length: 8 }, (_, i) => ({ id: 'seat-' + i }));
+  const roster = w('weighted-roster.json', JSON.stringify(locals));
+  const routing = w('weighted-routing.md', 'Route to `old-bot`.\n');
+  const weighted = runCheckup({ ...cfg, roster, ruleFiles: [
+    { path: path.join(tmp, 'weighted/*.md'), kind: 'notes', maxLines: 1, maxChars: 15 }, { path: routing },
+  ], seatLists: [], memoryDirs: [], sessions: { dir: path.join(tmp, 'none') } }, { now });
+  assert.equal(weighted.summary.action, 1);
+  assert.equal(weighted.summary.reminders, 16);
+  assert.deepEqual(weighted.summary.penalties, { routing: 12, ruleSize: 0, notesSize: 4, activeSessions: 0, memory: 0, minor: 2 });
+  assert.equal(weighted.summary.score, 82);
+});
+ok('Windows paths honor USERPROFILE, APPDATA, legacy configs, mixed separators and UNC shares', () => {
+  const env = { USERPROFILE: 'C:/Users/Example', APPDATA: 'D:/Roaming' };
+  assert.equal(dataDir(env, 'win32', () => false), 'D:\\Roaming\\rules-checkup');
+  assert.equal(dataDir(env, 'win32', (p) => p.includes('\\.config\\')), 'C:\\Users\\Example\\.config\\rules-checkup');
+  assert.equal(expand('~\\.mirasim/chat\\*.md', { ...env, MIRASIM_HOME: '~/Custom Mira' }, 'win32'), 'C:\\Users\\Example\\Custom Mira\\chat\\*.md');
+  assert.equal(expand('//server/share\\rules/*.md', env, 'win32'), '\\\\server\\share\\rules\\*.md');
+  assert.equal(dataDir({ USERPROFILE: env.USERPROFILE }, 'win32', () => false), 'C:\\Users\\Example\\AppData\\Roaming\\rules-checkup');
+});
+ok('Linux uses absolute XDG_CONFIG_HOME, preserves a legacy config, and honors explicit overrides', () => {
+  const env = { HOME: '/home/example', XDG_CONFIG_HOME: '/etc/user-config' };
+  assert.equal(dataDir(env, 'linux', () => false), '/etc/user-config/rules-checkup');
+  assert.equal(dataDir(env, 'linux', (p) => p.startsWith('/home/')), '/home/example/.config/rules-checkup');
+  assert.equal(dataDir({ ...env, XDG_CONFIG_HOME: 'relative' }, 'linux', () => false), '/home/example/.config/rules-checkup');
+  assert.equal(dataDir({ ...env, RULES_CHECKUP_HOME: '~/custom' }, 'linux'), '/home/example/custom');
+});
+ok('CRLF and UTF-8 BOM preserve JSON reading, line numbers and character budgets', () => {
+  const content = 'First line\nRoute to `old-bot`.\n';
+  const item = w('line endings/file.md', '\uFEFF' + content.replace(/\n/g, '\r\n'));
+  const cfg2 = { ...cfg, ruleFiles: [{ path: path.dirname(item) + '\\*.md', maxChars: content.length, maxLines: 2 }], seatLists: [], memoryDirs: [] };
+  const config = w('bom/config.json', '\uFEFF' + JSON.stringify(cfg2, null, 2).replace(/\n/g, '\r\n'));
+  const scan = runCheckup(loadConfig(config).cfg, { now });
+  assert.equal(scan.checked.ruleFiles, 1);
+  assert.ok(scan.findings.filter((f) => f.check === 'limit').every((f) => f.severity === 'low'));
+  assert.equal(scan.findings.find((f) => f.check === 'roster').line, 2);
 });
 ok('memory: dead index line, unlisted file, expired line, stale temporary line', () => {
   assert.ok(has('memory', 'mid', /1 memory index line\(s\) point at files that are gone/));
@@ -144,6 +210,15 @@ const env = { ...process.env, RULES_CHECKUP_HOME: path.join(tmp, 'home'), MIRASI
 const run = (...a) => execFileSync(process.execPath, [script, ...a], { env, encoding: 'utf8' });
 ok('command line: --init writes a config once and keeps it the second time', () => {
   assert.match(run('--init'), /config written/); assert.match(run('--init'), /kept as it is/);
+});
+ok('command line: --rule-files resolves current paths and exclusions without writing report state', () => {
+  const file = w('inventory/config.json', fs.readFileSync(cfgFile));
+  const j = JSON.parse(run('--config', file, '--rule-files', '--json'));
+  assert.equal(j.configFile, file);
+  assert.equal(j.files.length, r.checked.ruleFiles);
+  assert.equal(j.files.find((f) => f.path.endsWith('lead.md')).kind, 'notes');
+  assert.ok(!j.files.some((f) => /\.archive\.md$|\.bak-/.test(f.path)));
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['config.json']);
 });
 ok('command line: --set changes one number, backs the config up, refuses anything else', () => {
   run('--set', 'sessions.maxContextTokens=400000', '--json');

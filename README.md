@@ -24,7 +24,7 @@ The scan is one plain script: no model calls, no network, and it never edits wha
 
 In Mira: Settings › Plugins › Mira plugins › Add your own › Add from Git, and enter `Rick-Hlp/rules-checkup`; or download it and choose Add from local folder. Then approve it on its card.
 
-**Where it works**: the panel opens in Mira desktop (macOS, Windows) and Mira web; the phone has no entry for plugin pages yet. The script is the same file on macOS, Windows and Linux. On Mira web it runs on the computer or cloud space you are connected to and checks that machine's files.
+**Where it works**: the panel opens in plugin-enabled Mira desktop and Mira web; the phone has no entry for plugin pages yet. The script is the same file on macOS, Windows and Linux. On Mira web it runs on the computer or cloud space you are connected to and checks that machine's files.
 
 The script needs Node 22 or later; without Node, Mira's own runtime runs it (see "Run it without an assistant").
 
@@ -34,26 +34,29 @@ The script needs Node 22 or later; without Node, Mira's own runtime runs it (see
    - Opened beside a **work session**: the buttons message that session's assistant directly.
    - Opened beside a **direct message or a channel**: the panel cannot call an assistant by itself, so each button writes the request for you into the message box (or copies it), and you send it to any assistant.
 2. **Run.** Press *Run checkup*. The session's assistant runs the script once; the result shows a few seconds later.
-3. **Read.** A score and three counts at the top. Each finding gives the file and line, the text, and what to do. The tabs filter by kind.
+3. **Read.** The score and action count sit at the top. Findings appear under *To address* or *Reminders*. Expand *Recent usage* to see historical long sessions, which carry no score penalty.
 4. **Act**, one of three ways:
    - **Have it fixed.** Press the button on a finding, or tick several and press *Have the assistant fix*, then confirm. The assistant backs each file up, touches only the files those findings name, never deletes (it moves retired files to `_archive`), reads each change back, and runs the checkup again. Where the choice is yours (which assistant replaces a missing one), it asks instead of guessing.
    - **Fix it yourself.** Click the path to copy it, edit the file, press *Run again*.
    - **Dismiss.** If a finding is fine as it is, hide it; restore it at the bottom of the page any time.
 
-**Run it without an assistant** (costs nothing), in a terminal:
+**Check rule conflicts** asks the current assistant to read each configured rule file and report conflicts, file and line references, impact, and suggested wording in the session. This optional review uses a model and makes no edits.
+
+**Run the script without an assistant** from the plugin folder:
+
+macOS and Linux:
 
 ```sh
-node "$(ls -d ~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs | tail -1)" --push
+sh skills/rules-checkup/scripts/run.sh --push
 ```
 
 Windows (PowerShell):
 
 ```powershell
-$s = (Get-ChildItem "$env:USERPROFILE\.mirasim\plugins\cache" -Recurse -Filter checkup.mjs | Where-Object { $_.FullName -like '*rules-checkup*' } | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
-node $s --push
+& '.\skills\rules-checkup\scripts\run.ps1' --push
 ```
 
-Without Node, replace `node` with `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira` (Windows: `%LOCALAPPDATA%\Programs\Mira\Mira.exe`).
+You can also use `node skills/rules-checkup/scripts/checkup.mjs --push` with Node 22+. The launchers try Node first, then Mira’s runtime. They look in system and user Applications on macOS, PATH, LocalAppData and Program Files on Windows, and PATH, common install locations and `~/Applications/Mira*.AppImage` on Linux. Set `MIRASIM_RUNTIME` to the Mira executable for a custom install. On Linux, you can run the script on the computer or cloud host and view the panel in Mira web.
 
 ## What it reads
 
@@ -66,11 +69,11 @@ Only what the config lists. Fresh from install, with no config of your own, that
 | The lead assistant's job text | `~/.mirasim/chat/matrix-job.md` | Mentions and length (limit 8000 characters) |
 | Each assistant's notes | `~/.mirasim/chat/assistant-memory/*.md` (not `*.archive.md`) | Length (limit 40 lines) and whether the owner still exists |
 | Memory folders | `~/.claude/projects/*/memory/` | Index against files, dates, expiry |
-| Session records | `~/.mirasim/sessions/*/*/` (last 7 days) | For each session, only the last usage number, plus its title and closing line so you can tell which one it is. Not the conversation |
+| Session records | `~/.mirasim/sessions/*/*/` (last 7 days) | Latest usage number in the log tail, plus the session status, title and preview |
 
-Your own rule files, routing tables and seat lists are not in the defaults, because everyone keeps them somewhere else: add them to the config (next section). Files with `.bak` in their name are never read.
+Your own rule files, routing tables and seat lists are not in the defaults, because everyone keeps them somewhere else: add them to the config (next section). Rule-file backups are excluded. Roster backups are read separately.
 
-**It writes three things only**, all in `~/.config/rules-checkup/`: the config `config.json`, a backup `config.json.bak-<time>` before the config is changed, and the last result `last-report.json` (for "new since last run").
+**It writes three things only**, all in the checkup’s config directory: the config `config.json`, a backup `config.json.bak-<time>` before the config is changed, and the last result `last-report.json` (for "new since last run").
 
 **No network.** With `--push`, it uses the local token in `~/.mirasim/run/` to hand the result to the Mira window on this computer over 127.0.0.1, and nothing else.
 
@@ -84,7 +87,7 @@ Press *Have the assistant change it*. The assistant edits only the checkup's con
 
 **The three numbers people change most** are under *Thresholds*: when a session is too long, how far back to look, and when a "temporary" line goes stale.
 
-**Or edit the config yourself**: `~/.config/rules-checkup/config.json` (`checkup.mjs --init` writes a starter). Every option is in [`config.example.json`](config.example.json):
+**Or edit the config yourself**. Run the launcher with `--rule-files --json` to find its path. Use `--init` to write a starter. Every option is in [`config.example.json`](config.example.json):
 
 | Key | Meaning |
 |---|---|
@@ -100,7 +103,7 @@ Press *Have the assistant change it*. The assistant edits only the checkup's con
 | `ignore` | Finding ids to leave out for good |
 | `lang` | `zh`, `en`, or `auto` to follow the system |
 
-`~/.mirasim` follows `MIRASIM_HOME`; the config folder follows `RULES_CHECKUP_HOME`.
+`MIRASIM_HOME` overrides `~/.mirasim` and `RULES_CHECKUP_HOME` overrides the config directory. The defaults are `~/.config/rules-checkup` on macOS, `$XDG_CONFIG_HOME/rules-checkup` on Linux when that variable contains an absolute path, and `%APPDATA%\rules-checkup` on Windows (with Roaming resolved from `USERPROFILE` when needed). The legacy `~/.config/rules-checkup/config.json` is used when it exists and the preferred directory has no config. Paths accept `~` and either separator, with `*` and `?` within path segments. CRLF and LF count the same.
 
 ## On a schedule
 
@@ -112,19 +115,19 @@ Tell an assistant: "run the rules checkup every Monday morning, and stay quiet w
 - **Notes are read as a dated log.** A removed assistant mentioned there is a minor note, not a broken rule.
 - **Session length comes from Mira's own records.** Agents that record no usage number are skipped.
 - **Having a finding fixed costs credit**, on the assistant of the session you are in. The scan costs none.
-- The score is a rough impression: each kind of problem can take at most 25 points.
+- Scoring starts at 100. Routing and status failures cost 12 points each, capped at 72. Oversized rules cost 3 per file (cap 9), oversized notes 1 per file (cap 4), minor reminders at most 2 in total, and memory issues at most 6. Long sessions marked running with activity in the last 24 hours cost 3 each (cap 9). Other recent long sessions appear as usage references.
 
 ## Permissions
 
-Two: read the current session's title (`session:read`) and send a message into it (`session:prompt`). The messages are four fixed texts in the manifest (run, fix the selected, change thresholds, change what is checked); the panel cannot send anything else. It asks for no network host and keeps no program running in the background.
+Two: read the current session's title (`session:read`) and send a message into it (`session:prompt`). The messages are five fixed requests in the manifest (run, check rule conflicts, fix the selected, change thresholds, change what is checked); the panel cannot send anything else. It asks for no network host and keeps no program running in the background.
 
 ## Develop
 
 ```sh
-npm test                                        # 19 checks on a made-up space
+npm test                                        # automated checks
 ~/.mirasim/bin/mirasim-publish plugin check .   # Mira's own validation
 ~/.mirasim/bin/mirasim-publish plugin dev .     # mount into the running Mira, reloads on save
-node test/demo.mjs en > /tmp/r.json && node test/preview.mjs /tmp/r.json /tmp/p.html   # the panel in a browser, without Mira
+node test/preview.mjs none /tmp/panel.html bound en # empty panel preview
 ```
 
 MIT.

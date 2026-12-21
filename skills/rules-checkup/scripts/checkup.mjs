@@ -10,6 +10,7 @@
 //   node checkup.mjs --init          write a starter config (keeps an existing one)
 //   node checkup.mjs --set a.b=1     change one setting in the config (backs it up first)
 //   node checkup.mjs --quiet-if-clean   print nothing unless something new needs a look
+//   node checkup.mjs --rule-files --json   list resolved rule inputs without scanning or writing state
 //   node checkup.mjs --config FILE --lang zh|en --strict
 
 import fs from 'node:fs';
@@ -18,30 +19,52 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.1.4';
+export const VERSION = '0.2.0';
 const PLUGIN_NAME = 'rules-checkup';
+const DAY = 864e5;
 
 // ───────────────────────── paths & config ─────────────────────────
 
-export function mirasimHome(env = process.env) {
-  return env.MIRASIM_HOME && env.MIRASIM_HOME.trim() ? env.MIRASIM_HOME.trim() : path.join(os.homedir(), '.mirasim');
+const pathApi = (platform) => platform === 'win32' ? path.win32 : path.posix;
+const homeDir = (env, platform) => (platform === 'win32' ? env.USERPROFILE || (env.HOMEDRIVE && env.HOMEPATH && env.HOMEDRIVE + env.HOMEPATH) : env.HOME) || os.homedir();
+const slash = (s) => s.replace(/\\/g, '/');
+const pathKey = (p) => process.platform === 'win32' ? p.toLowerCase() : p;
+
+function resolveHome(p, env, platform) {
+  const s = slash(p);
+  const expanded = s === '~' || s.startsWith('~/') ? homeDir(env, platform) + s.slice(1) : s;
+  return pathApi(platform).resolve(expanded);
 }
 
-export function dataDir(env = process.env) {
-  if (env.RULES_CHECKUP_HOME && env.RULES_CHECKUP_HOME.trim()) return env.RULES_CHECKUP_HOME.trim();
-  return path.join(os.homedir(), '.config', PLUGIN_NAME);
+export function mirasimHome(env = process.env, platform = process.platform) {
+  const root = env.MIRASIM_HOME?.trim() || '~/.mirasim';
+  return resolveHome(root, env, platform);
 }
 
-export function expand(p, env = process.env) {
-  let s = String(p || '');
-  if (s.startsWith('~/.mirasim/') || s === '~/.mirasim') s = mirasimHome(env) + s.slice('~/.mirasim'.length);
-  else if (s === '~' || s.startsWith('~/')) s = os.homedir() + s.slice(1);
-  return path.resolve(s);
+export function dataDir(env = process.env, platform = process.platform, exists = fs.existsSync) {
+  if (env.RULES_CHECKUP_HOME?.trim()) return expand(env.RULES_CHECKUP_HOME.trim(), env, platform);
+  const api = pathApi(platform);
+  const legacy = api.join(homeDir(env, platform), '.config', PLUGIN_NAME);
+  const appData = env.APPDATA?.trim();
+  const xdg = env.XDG_CONFIG_HOME?.trim();
+  let preferred = legacy;
+  if (platform === 'win32') preferred = api.join(appData || api.join(homeDir(env, platform), 'AppData', 'Roaming'), PLUGIN_NAME);
+  if (platform === 'linux' && xdg && api.isAbsolute(xdg)) preferred = api.join(xdg, PLUGIN_NAME);
+  if (!exists(api.join(preferred, 'config.json')) && exists(api.join(legacy, 'config.json'))) return legacy;
+  return preferred;
+}
+
+export function expand(p, env = process.env, platform = process.platform) {
+  const s = slash(String(p || ''));
+  if (s === '~/.mirasim' || s.startsWith('~/.mirasim/')) {
+    return pathApi(platform).resolve(mirasimHome(env, platform) + s.slice('~/.mirasim'.length));
+  }
+  return resolveHome(s, env, platform);
 }
 
 export function tilde(p) {
-  const h = os.homedir();
-  return p === h || p.startsWith(h + path.sep) ? '~' + p.slice(h.length).split(path.sep).join('/') : p;
+  const h = expand('~');
+  return pathKey(p) === pathKey(h) || pathKey(p).startsWith(pathKey(h + path.sep)) ? '~' + slash(p.slice(h.length)) : p;
 }
 
 export const DEFAULT_CONFIG = {
@@ -81,7 +104,7 @@ export function configPath(env = process.env) {
 export function loadConfig(file) {
   let user = {};
   let found = false;
-  try { user = JSON.parse(fs.readFileSync(file, 'utf8')); found = true; } catch (e) {
+  try { user = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); found = true; } catch (e) {
     if (e.code !== 'ENOENT') throw Object.assign(new Error('config is not valid JSON: ' + file + ' — ' + e.message), { code: 'bad_config' });
   }
   const cfg = { ...DEFAULT_CONFIG, ...user };
@@ -102,7 +125,7 @@ function pickLang(cfg, flag, env = process.env) {
 // ───────────────────────── small tools ─────────────────────────
 
 function globRe(pat) {
-  return new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$');
+  return new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$', process.platform === 'win32' ? 'iu' : 'u');
 }
 
 // `*` and `?` inside any path segment; no `**`.
@@ -130,12 +153,29 @@ export function glob(pattern) {
   return acc;
 }
 
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (_) { return null; } };
-const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return null; } };
+const readText = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'); } catch (_) { return null; } };
+const readJson = (f) => { try { return JSON.parse(readText(f)); } catch (_) { return null; } };
 const cut = (s, n = 140) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return [...t].length > n ? [...t].slice(0, n).join('') + '…' : t; };
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const fid = (...parts) => crypto.createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 10);
 const num = (n) => Number(n).toLocaleString('en-US');
+
+function ruleInputs(cfg, missing = () => {}) {
+  const inputs = new Map();
+  for (const spec of cfg.ruleFiles || []) {
+    if (!spec?.path) continue;
+    const ex = (spec.exclude || []).map(globRe);
+    const hits = glob(spec.path).filter((f) => !ex.some((re) => re.test(path.basename(f))) && !/\.bak[-.\w]*$/i.test(f));
+    if (!hits.length && !/[*?]/.test(spec.path)) missing(spec.path);
+    for (const file of hits) {
+      try { if (!fs.statSync(file).isFile()) continue; } catch (_) { continue; }
+      const key = pathKey(file);
+      const previous = inputs.get(key);
+      inputs.set(key, { file: previous?.file || file, spec: { ...previous?.spec, ...spec } });
+    }
+  }
+  return [...inputs.values()];
+}
 
 // ───────────────────────── roster ─────────────────────────
 
@@ -184,10 +224,15 @@ export function runCheckup(cfg, opts = {}) {
   const lang = opts.lang || 'en';
   const now = opts.now || Date.now();
   const L = (zh, en) => (lang === 'zh' ? zh : en);
-  const findings = [];
+  const findings = new Map();
+  const usage = [];
   const checked = { roster: null, assistants: 0, disabled: 0, gone: 0, ruleFiles: 0, seatLists: 0, memoryDirs: 0, memoryFiles: 0, sessions: 0 };
   const notes = [];
-  const add = (f) => { f.id = fid(f.check, f.file || '', f.key || f.title); delete f.key; findings.push(f); };
+  const add = (f) => {
+    f.id = fid(f.check, f.file || '', f.key || f.title);
+    delete f.key;
+    if (!findings.has(f.id)) findings.set(f.id, f);
+  };
 
   // roster — who exists, who is off, who is gone
   const rosterFile = expand(cfg.roster);
@@ -199,42 +244,30 @@ export function runCheckup(cfg, opts = {}) {
   if (!rosterJson) {
     notes.push(L('没找到助手名册：' + tilde(rosterFile) + '。跟名册有关的检查这次跳过，其余照常。', 'No roster at ' + tilde(rosterFile) + '. Roster checks were skipped; the rest ran.'));
   }
-  const live = new Map(roster.map((a) => [a.id, a]));
+  const live = new Map(roster.map((a) => [a.id.toLowerCase(), a]));
   const gone = new Map();
+  const rememberGone = (id, name) => {
+    const key = id.toLowerCase();
+    if (live.has(key)) return;
+    if (!gone.has(key)) gone.set(key, { id, names: new Set() });
+    if (name) gone.get(key).names.add(name);
+  };
   if (rosterJson && cfg.rosterBackups) {
     for (const f of glob(cfg.rosterBackups)) {
-      for (const a of rosterOf(readJson(f) || {})) {
-        if (live.has(a.id)) continue;
-        const g = gone.get(a.id) || { id: a.id, names: new Set() };
-        g.names.add(a.name);
-        gone.set(a.id, g);
-      }
+      for (const a of rosterOf(readJson(f) || {})) rememberGone(a.id, a.name);
     }
   }
   for (const w of cfg.watchNames || []) {
     const id = String(w).trim();
-    const known = (m) => [...m.keys()].some((k) => k.toLowerCase() === id.toLowerCase());
-    if (id && !known(live) && !known(gone)) gone.set(id, { id, names: new Set([id]), watched: true });
+    if (id) rememberGone(id, id);
   }
 
   // rule files
   const files = [];
-  const seen = new Set();
-  for (const spec of cfg.ruleFiles || []) {
-    if (!spec || !spec.path) continue;
-    const ex = (spec.exclude || []).map(globRe);
-    const hits = glob(spec.path).filter((f) => !ex.some((re) => re.test(path.basename(f))) && !/\.bak[-.\w]*$/i.test(f));
-    if (!hits.length && !/[*?]/.test(spec.path)) notes.push(L('配置里的文件不存在，已跳过：' + spec.path, 'Listed file not found, skipped: ' + spec.path));
-    for (const f of hits) {
-      // A file named twice (a folder pattern, then the file itself with its own limit) is read once, with both specs' settings.
-      if (seen.has(f)) { const e = files.find((x) => x.file === f); e.spec = { ...e.spec, ...spec, path: e.spec.path }; continue; }
-      let st; try { st = fs.statSync(f); } catch (_) { continue; }
-      if (!st.isFile()) continue;
-      const text = readText(f);
-      if (text == null) continue;
-      seen.add(f);
-      files.push({ file: f, spec, text, lines: text.split('\n') });
-    }
+  const inputs = ruleInputs(cfg, (p) => notes.push(L('配置里的文件不存在，已跳过：' + p, 'Listed file not found, skipped: ' + p)));
+  for (const { file, spec } of inputs) {
+    const text = readText(file);
+    if (text != null) files.push({ file, spec, text, lines: text.split('\n') });
   }
   checked.ruleFiles = files.length;
 
@@ -243,10 +276,10 @@ export function runCheckup(cfg, opts = {}) {
     for (const { file, spec } of files) {
       if (spec.kind !== 'notes') continue;
       const id = path.basename(file).replace(/\.md$/i, '');
-      if (live.has(id)) continue;
-      if (!gone.has(id)) gone.set(id, { id, names: new Set(), fromNotes: true });
+      if (live.has(id.toLowerCase())) continue;
+      rememberGone(id);
       add({
-        check: 'roster', severity: 'mid', file: tilde(file), key: 'orphan',
+        check: 'roster', severity: 'low', file: tilde(file), key: 'orphan',
         title: L('这份笔记没有主人：' + path.basename(file), 'Notes with no owner: ' + path.basename(file)),
         detail: L('名册里没有叫「' + id + '」的助手，这份笔记不会再被谁读到。', 'No assistant "' + id + '" is on the roster, so nobody reads these notes any more.'),
         hint: L('确认不用了就归档；如果是助手改了名，把文件名改成新的 id。', 'Archive it if it is no longer needed; if the assistant was renamed, rename the file to the new id.'),
@@ -254,12 +287,18 @@ export function runCheckup(cfg, opts = {}) {
     }
     checked.gone = gone.size;
 
-    const aliasOf = (id) => (Array.isArray(cfg.aliases[id]) ? cfg.aliases[id] : []);
+    const aliases = new Map();
+    for (const [id, names] of Object.entries(cfg.aliases || {})) {
+      if (!Array.isArray(names)) continue;
+      const key = id.toLowerCase();
+      aliases.set(key, [...(aliases.get(key) || []), ...names]);
+    }
+    const aliasOf = (id) => aliases.get(id.toLowerCase()) || [];
     const goneM = [...gone.values()].map((g) => ({ g, re: matcherFor(g.id, [...g.names, ...aliasOf(g.id)]) }));
     const liveM = roster.map((a) => ({ a, re: matcherFor(a.id, [a.name, ...aliasOf(a.id)]) }));
 
     for (const { file, lines, spec } of files) {
-      const selfId = spec.kind === 'notes' ? path.basename(file).replace(/\.md$/i, '') : null;
+      const selfId = spec.kind === 'notes' ? path.basename(file).replace(/\.md$/i, '').toLowerCase() : null;
       if (selfId && !live.has(selfId)) continue; // already reported as notes with no owner
       const ghost = new Map();
       const saidOff = new Map();
@@ -267,7 +306,7 @@ export function runCheckup(cfg, opts = {}) {
       lines.forEach((line, i) => {
         if (!line.trim()) return;
         for (const { g, re } of goneM) {
-          if (g.id === selfId) continue;
+          if (g.id.toLowerCase() === selfId) continue;
           re.lastIndex = 0;
           const m = re.exec(line);
           if (m) { const e = ghost.get(g.id) || { g, at: [] }; e.at.push({ n: i + 1, line, word: m[0] }); ghost.set(g.id, e); }
@@ -296,7 +335,7 @@ export function runCheckup(cfg, opts = {}) {
       }
       for (const { a, at } of saidOff.values()) {
         add({
-          check: 'status', severity: 'mid', file: tilde(file), line: at[0].n, key: 'saidOff:' + a.id,
+          check: 'status', severity: 'high', file: tilde(file), line: at[0].n, key: 'saidOff:' + a.id,
           title: L('这里说「' + a.name + '」停用了，名册里其实是启用的', 'Says "' + a.name + '" is switched off, but the roster has it on'),
           detail: L('共 ' + at.length + ' 处（第 ' + where(at) + ' 行）。以名册的实时状态为准；同一行里提到多个助手时可能是误报，请看一眼原文。', at.length + ' place(s) (line ' + where(at) + '). The roster is the truth; a line naming several assistants may be a false alarm — read it.'),
           evidence: cut(at[0].line),
@@ -305,7 +344,7 @@ export function runCheckup(cfg, opts = {}) {
       }
       for (const { a, at } of stillOn.values()) {
         add({
-          check: 'status', severity: 'mid', file: tilde(file), line: at[0].n, key: 'stillOn:' + a.id,
+          check: 'status', severity: 'high', file: tilde(file), line: at[0].n, key: 'stillOn:' + a.id,
           title: L('「' + a.name + '」在名册里已停用，这里还当它在用', '"' + a.name + '" is switched off on the roster but still used here'),
           detail: L('共 ' + at.length + ' 处（第 ' + where(at) + ' 行）。', at.length + ' place(s) (line ' + where(at) + ').'),
           evidence: cut(at[0].line),
@@ -323,21 +362,23 @@ export function runCheckup(cfg, opts = {}) {
         checked.seatLists++;
         const keys = new Set(spec.keys && spec.keys.length ? spec.keys : ['primary', 'backup', 'members', 'assistants']);
         const walk = (o, trail) => {
-          if (Array.isArray(o)) { o.forEach((v) => walk(v, trail)); return; }
+          if (Array.isArray(o)) { o.forEach((v, i) => walk(v, [...trail, String(i)])); return; }
           if (!o || typeof o !== 'object') return;
           for (const [k, v] of Object.entries(o)) {
             if (keys.has(k) && Array.isArray(v)) {
+              if (k === 'forbidden') continue;
               for (const id of v) {
                 if (typeof id !== 'string') continue;
                 const at = [...trail, k].join(' › ');
-                if (!live.has(id)) {
+                const a = live.get(id.toLowerCase());
+                if (!a) {
                   add({ check: 'roster', severity: 'high', file: tilde(f), key: 'seat:' + at + ':' + id,
                     title: L('席位表里的「' + id + '」不在名册里', 'Seat list names "' + id + '", which is not on the roster'),
                     detail: L('位置：' + at + '。按这张表选人会选到一个不存在的助手。', 'At ' + at + '. Picking from this list picks an assistant that does not exist.'),
                     hint: L('换成在岗助手的 id，或从表里删掉。', 'Replace it with a live id or remove it.') });
-                } else if (live.get(id).disabled && k !== 'forbidden') {
-                  add({ check: 'status', severity: 'mid', file: tilde(f), key: 'seatOff:' + at + ':' + id,
-                    title: L('席位表里的「' + live.get(id).name + '」已停用', 'Seat list names "' + live.get(id).name + '", which is switched off'),
+                } else if (a.disabled) {
+                  add({ check: 'status', severity: 'high', file: tilde(f), key: 'seatOff:' + at + ':' + a.id,
+                    title: L('席位表里的「' + a.name + '」已停用', 'Seat list names "' + a.name + '", which is switched off'),
                     detail: L('位置：' + at + '。', 'At ' + at + '.'),
                     hint: L('重新启用它，或从这一格里拿掉。', 'Switch it back on, or take it out of this slot.') });
                 }
@@ -354,7 +395,7 @@ export function runCheckup(cfg, opts = {}) {
   const ratio = Number(cfg.warnRatio) > 0 && Number(cfg.warnRatio) < 1 ? Number(cfg.warnRatio) : 0.9;
   for (const { file, spec, text, lines } of files) {
     const measures = [
-      ['maxLines', text.endsWith('\n') ? lines.length - 1 : lines.length, L('行', 'lines')],
+      ['maxLines', !text || text.endsWith('\n') ? lines.length - 1 : lines.length, L('行', 'lines')],
       ['maxChars', [...text].length, L('个字符', 'characters')],
       ['maxItems', lines.filter((l) => /^\s*\d+[.、)）]\s*\S/.test(l)).length, L('条', 'numbered rules')],
     ];
@@ -362,7 +403,7 @@ export function runCheckup(cfg, opts = {}) {
       const max = Number(spec[key]);
       if (!(max > 0)) continue;
       if (have > max) {
-        add({ check: 'limit', severity: have > max * 1.25 ? 'high' : 'mid', file: tilde(file), key,
+        add({ check: 'limit', severity: 'mid', ...(spec.kind === 'notes' ? { section: 'reminder' } : {}), file: tilde(file), key,
           title: L(path.basename(file) + ' 超长了：' + num(have) + ' ' + unit + '（上限 ' + num(max) + '）', path.basename(file) + ' is over its limit: ' + num(have) + ' ' + unit + ' (limit ' + num(max) + ')'),
           detail: L('超出 ' + num(have - max) + ' ' + unit + '。写得越长，助手每次开工要读的就越多，也越容易漏看。', num(have - max) + ' over. The longer it is, the more every assistant reads on every start — and the more it misses.'),
           hint: L('把过时的挪去归档，重复的合成一句。', 'Archive what is out of date and merge what repeats.'),
@@ -381,7 +422,8 @@ export function runCheckup(cfg, opts = {}) {
   const sc = cfg.sessions || {};
   const sdir = expand(sc.dir || DEFAULT_CONFIG.sessions.dir);
   const maxCtx = Number(sc.maxContextTokens) > 0 ? Number(sc.maxContextTokens) : 300000;
-  const since = now - (Number(sc.recentDays) > 0 ? Number(sc.recentDays) : 7) * 864e5;
+  const recentDays = Number(sc.recentDays) > 0 ? Number(sc.recentDays) : 7;
+  const since = now - recentDays * DAY;
   const long = [];
   for (const agentDir of glob(path.join(sdir, '*'))) {
     let names = [];
@@ -396,20 +438,27 @@ export function runCheckup(cfg, opts = {}) {
         const rec = readJson(path.join(agentDir, n, 'record.json')) || {};
         const ref = /\(([\w+.-]+#\d+)/.exec(String(rec.title || ''));
         const title = ref ? ref[1].replace(/\+usr_\w+/, '') + (rec.preview ? ' · ' + cut(rec.preview, 40) : '') : cut(rec.title || n, 56);
-        long.push({ agent: path.basename(agentDir), id: n, used, title, at: st.mtimeMs, running: rec.runState === 'running' });
+        const active = rec.runState === 'running' && now - st.mtimeMs <= DAY;
+        long.push({ agent: path.basename(agentDir), id: n, used, title, at: st.mtimeMs, active });
       }
     }
   }
   long.sort((a, b) => b.used - a.used);
-  for (const s of long.slice(0, 20)) {
-    add({ check: 'session', severity: s.used > maxCtx * 2 && (s.running || now - s.at < 864e5) ? 'high' : 'mid', file: tilde(path.join(sdir, s.agent, s.id)), key: s.agent + ':' + s.id,
+  for (const s of long) {
+    const entry = { check: 'session', file: tilde(path.join(sdir, s.agent, s.id)), key: s.agent + ':' + s.id,
       title: L('会话太长了：约 ' + num(Math.round(s.used / 1000)) + 'k（上限 ' + num(Math.round(maxCtx / 1000)) + 'k）', 'Session is very long: about ' + num(Math.round(s.used / 1000)) + 'k tokens (limit ' + num(Math.round(maxCtx / 1000)) + 'k)'),
-      detail: L('「' + s.title + '」· ' + s.agent + ' · 最后活动 ' + new Date(s.at).toLocaleString('zh-CN', { hour12: false }) + (s.running ? ' · 还在跑' : '') + '。会话越长，每说一句话花的额度越多。',
-        '"' + s.title + '" · ' + s.agent + ' · last active ' + new Date(s.at).toLocaleString('en-US', { hour12: false }) + (s.running ? ' · still running' : '') + '. The longer a session, the more every message costs.'),
-      hint: L('让它写几行交接摘要，然后新开一个会话接着做。', 'Have it write a short hand-over, then continue in a fresh session.'),
-      meter: { have: s.used, max: maxCtx } });
+      detail: L('「' + s.title + '」· ' + s.agent + ' · 最后活动 ' + new Date(s.at).toLocaleString('zh-CN', { hour12: false }) + (s.active ? ' · 还在跑。' : '。'),
+        '"' + s.title + '" · ' + s.agent + ' · last active ' + new Date(s.at).toLocaleString('en-US', { hour12: false }) + (s.active ? ' · still running.' : '.')),
+      hint: s.active
+        ? L('让它写几行交接摘要，然后新开一个会话接着做。', 'Have it write a short hand-over, then continue in a fresh session.')
+        : L('下次遇到长任务，可以早点交接并另开会话。', 'For the next long task, consider handing over to a fresh session earlier.'),
+      meter: { have: s.used, max: maxCtx } };
+    if (s.active) add({ ...entry, severity: 'mid' });
+    else {
+      const { key, ...reference } = entry;
+      usage.push({ ...reference, id: fid(entry.check, entry.file, key) });
+    }
   }
-  if (long.length > 20) notes.push(L('超长会话共 ' + long.length + ' 个，只列了最长的 20 个。', long.length + ' long sessions; the longest 20 are listed.'));
 
   // memories and dated lines
   const staleDays = Number(cfg.memory && cfg.memory.staleDays) > 0 ? Number(cfg.memory.staleDays) : 30;
@@ -425,9 +474,14 @@ export function runCheckup(cfg, opts = {}) {
       if (index != null) {
         const linked = new Set();
         const re = /\]\(([^)\s]+\.md)\)/g; let m;
-        while ((m = re.exec(index))) linked.add(decodeURIComponent(m[1]).replace(/^\.\//, ''));
-        const missing = [...linked].filter((n) => !n.includes('/') && !all.includes(n));
-        const unlisted = all.filter((n) => !linked.has(n));
+        while ((m = re.exec(index))) {
+          let target = m[1];
+          try { target = decodeURIComponent(target); } catch (_) { /* a literal percent in the filename */ }
+          linked.add(pathKey(slash(target).replace(/^\.\//, '')));
+        }
+        const basenames = new Set(all.map(pathKey));
+        const missing = [...linked].filter((n) => !n.includes('/') && !basenames.has(n));
+        const unlisted = all.filter((n) => !linked.has(pathKey(n)));
         if (missing.length) add({ check: 'memory', severity: 'mid', file: tilde(path.join(dir, 'MEMORY.md')), key: 'missing',
           title: L('记忆目录里有 ' + missing.length + ' 条指向了不存在的文件', missing.length + ' memory index line(s) point at files that are gone'),
           detail: cut(missing.join(L('、', ', ')), 200),
@@ -492,26 +546,35 @@ export function runCheckup(cfg, opts = {}) {
 
   // wrap up
   const ignore = new Set(cfg.ignore || []);
-  const kept = findings.filter((f) => !ignore.has(f.id));
+  const kept = [...findings.values()].filter((f) => !ignore.has(f.id));
+  const recentUsage = usage.filter((f) => !ignore.has(f.id));
   const rank = { high: 0, mid: 1, low: 2 };
   kept.sort((a, b) => rank[a.severity] - rank[b.severity] || String(a.file).localeCompare(String(b.file)));
+  for (const f of kept) f.section ||= f.severity === 'low' ? 'reminder' : 'action';
   const count = (s) => kept.filter((f) => f.severity === s).length;
-  const summary = { high: count('high'), mid: count('mid'), low: count('low'), total: kept.length, ignored: findings.length - kept.length };
-  // Each kind of problem can cost at most 25 points, so one noisy area cannot zero the score.
-  let lost = 0;
-  for (const c of ['roster', 'status', 'limit', 'session', 'memory']) {
-    const of = kept.filter((f) => f.check === c);
-    lost += Math.min(25, of.reduce((n, f) => n + ({ high: 6, mid: 2, low: 0.5 })[f.severity], 0));
-  }
+  const action = kept.filter((f) => f.section === 'action').length;
+  const summary = { high: count('high'), mid: count('mid'), low: count('low'), total: kept.length,
+    action, reminders: kept.length - action, recentUsage: recentUsage.length, ignored: findings.size + usage.length - kept.length - recentUsage.length };
+  const filesOverLimit = (section) => new Set(kept.filter((f) => f.check === 'limit' && f.severity === 'mid' && f.section === section).map((f) => f.file)).size;
+  const penalties = {
+    routing: Math.min(72, summary.high * 12),
+    ruleSize: Math.min(9, filesOverLimit('action') * 3),
+    notesSize: Math.min(4, filesOverLimit('reminder')),
+    activeSessions: Math.min(9, kept.filter((f) => f.check === 'session').length * 3),
+    memory: Math.min(6, kept.filter((f) => f.check === 'memory' && f.severity === 'mid').length * 2),
+    minor: Math.min(2, summary.low * 0.5),
+  };
+  const lost = Object.values(penalties).reduce((a, b) => a + b, 0);
   summary.score = Math.max(0, Math.round(100 - lost));
+  summary.penalties = penalties;
   summary.byCheck = Object.fromEntries(['roster', 'status', 'limit', 'session', 'memory'].map((c) => [c, kept.filter((f) => f.check === c).length]));
   return {
     plugin: PLUGIN_NAME, version: VERSION, format: 1, lang, generatedAt: new Date(now).toISOString(),
-    summary, checked, notes, findings: kept,
+    summary, checked, notes, findings: kept, usage: recentUsage.slice(0, 20),
     settings: {
-      maxContextTokens: maxCtx, recentDays: Number(sc.recentDays) > 0 ? Number(sc.recentDays) : 7, staleDays, warnRatio: ratio,
-      ruleFiles: (cfg.ruleFiles || []).map((s) => ({ path: s.path, maxLines: s.maxLines, maxChars: s.maxChars, maxItems: s.maxItems, kind: s.kind })),
-      seatLists: (cfg.seatLists || []).map((s) => s.path), memoryDirs: cfg.memoryDirs || [], roster: cfg.roster,
+      maxContextTokens: maxCtx, recentDays, staleDays, warnRatio: ratio,
+      ruleFiles: (cfg.ruleFiles || []).filter((s) => s?.path).map((s) => ({ path: s.path, maxLines: s.maxLines, maxChars: s.maxChars, maxItems: s.maxItems, kind: s.kind })),
+      seatLists: (cfg.seatLists || []).filter((s) => s?.path).map((s) => s.path), memoryDirs: cfg.memoryDirs || [], roster: cfg.roster,
     },
   };
 }
@@ -534,12 +597,15 @@ function lastContextTokens(file, size) {
 
 // What changed since the run before: which findings are new, how many went away.
 export function withDiff(report, prev) {
-  const before = new Set(prev && Array.isArray(prev.findings) ? prev.findings.map((f) => f.id) : []);
+  const before = new Map((Array.isArray(prev?.findings) ? prev.findings : []).map((f) => [f.id, f]));
+  const history = new Set((prev?.usage || []).map((f) => f.id));
   const first = !prev;
   let fresh = 0;
   for (const f of report.findings) { f.isNew = !first && !before.has(f.id); if (f.isNew) fresh++; }
-  const nowIds = new Set(report.findings.map((f) => f.id));
-  report.diff = { first, new: fresh, resolved: first ? 0 : [...before].filter((id) => !nowIds.has(id)).length, previousAt: prev ? prev.generatedAt : null };
+  const nowIds = new Set([...report.findings, ...(report.usage || [])].map((f) => f.id));
+  const resolved = [...before.values()].filter((f) => !nowIds.has(f.id) && !(f.check === 'session' && !prev?.usage)).length;
+  const newAction = first ? 0 : report.findings.filter((f) => f.section === 'action' && (f.isNew || history.has(f.id) || before.get(f.id)?.section === 'reminder')).length;
+  report.diff = { first, new: fresh, newAction, resolved, previousAt: prev ? prev.generatedAt : null };
   return report;
 }
 
@@ -549,25 +615,29 @@ export function renderText(r) {
   const out = [];
   const s = r.summary;
   if (!s.total) out.push(L('规矩体检：一切正常，没有要处理的。', 'Rules Checkup: all clear, nothing to do.'));
-  else out.push(L('规矩体检：' + s.high + ' 项要处理，' + s.mid + ' 项建议看看，' + s.low + ' 项小提醒。健康分 ' + s.score + '。',
-    'Rules Checkup: ' + s.high + ' to fix, ' + s.mid + ' worth a look, ' + s.low + ' minor. Score ' + s.score + '.'));
+  else out.push(L('规矩体检：' + s.action + ' 项待处理（' + s.high + ' 项高危），' + s.reminders + ' 项提醒。健康分 ' + s.score + '。',
+    'Rules Checkup: ' + s.action + ' to address (' + s.high + ' high risk), ' + s.reminders + ' reminders. Score ' + s.score + '.'));
   if (r.diff && !r.diff.first) out.push(L('比上次：新增 ' + r.diff.new + ' 项，已解决 ' + r.diff.resolved + ' 项。', 'Since last run: ' + r.diff.new + ' new, ' + r.diff.resolved + ' resolved.'));
   const c = r.checked;
   out.push(L('查了：' + c.assistants + ' 个助手（' + c.disabled + ' 个停用）、' + c.ruleFiles + ' 份规则与笔记、' + c.memoryFiles + ' 份记忆、最近的 ' + c.sessions + ' 个会话。',
     'Checked: ' + c.assistants + ' assistants (' + c.disabled + ' off), ' + c.ruleFiles + ' rule and note files, ' + c.memoryFiles + ' memories, ' + c.sessions + ' recent sessions.'));
-  const head = { high: L('【要处理】', '[Fix]'), mid: L('【建议看看】', '[Look]'), low: L('【小提醒】', '[Minor]') };
-  for (const sev of ['high', 'mid', 'low']) {
-    const list = r.findings.filter((f) => f.severity === sev);
+  const sections = [
+    [L('【需要处理】', '[To address]'), r.findings.filter((f) => f.section === 'action')],
+    [L('【提醒】', '[Reminders]'), r.findings.filter((f) => f.section === 'reminder')],
+    [L('【近期用量参考 · 不计分】', '[Recent usage · not scored]'), r.usage || []],
+  ];
+  for (const [head, list] of sections) {
     if (!list.length) continue;
-    out.push('', head[sev]);
+    out.push('', head);
     list.forEach((f, i) => {
-      out.push((i + 1) + '. ' + (f.isNew ? L('（新）', '(new) ') : '') + f.title);
+      out.push((i + 1) + '. ' + (f.isNew ? L('（新）', '(new) ') : '') + (f.severity === 'high' ? L('高危｜', 'High risk | ') : '') + f.title);
       if (f.detail) out.push('   ' + f.detail);
       if (f.file) out.push('   ' + L('位置：', 'Where: ') + f.file + (f.line ? ':' + f.line : ''));
       if (f.evidence) out.push('   ' + L('原文：', 'Text: ') + f.evidence);
       if (f.hint) out.push('   ' + L('怎么办：', 'What to do: ') + f.hint);
     });
   }
+  if (s.recentUsage > (r.usage || []).length) out.push(L('近期用量共 ' + s.recentUsage + ' 项，列出用量最高的 20 项。', s.recentUsage + ' recent usage entries; showing the top 20.'));
   if (r.notes.length) { out.push('', L('备注：', 'Notes:')); r.notes.forEach((n) => out.push('- ' + n)); }
   return out.join('\n');
 }
@@ -648,6 +718,7 @@ function parseArgs(argv) {
     else if (k === '--quiet-if-clean') a.quiet = true;
     else if (k === '--help' || k === '-h') a.help = true;
     else if (k === '--version') a.version = true;
+    else if (k === '--rule-files') a.ruleFiles = true;
     else if (k === '--config') a.config = argv[++i];
     else if (k === '--lang') a.lang = argv[++i];
     else if (k === '--set') a.set.push(argv[++i]);
@@ -664,7 +735,7 @@ function stamp(d = new Date()) {
 function writeConfig(file, cfg) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   let backup = null;
-  if (fs.existsSync(file)) { backup = file + '.bak-' + stamp(); fs.copyFileSync(file, backup); }
+  if (fs.existsSync(file)) { backup = file + '.bak-' + stamp(); fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL); }
   fs.writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n');
   return backup;
 }
@@ -680,6 +751,12 @@ export async function main(argv = process.argv.slice(2)) {
   }
   const file = a.config ? expand(a.config) : configPath();
   const { cfg, found } = loadConfig(file);
+  if (a.ruleFiles) {
+    const missing = [];
+    const files = ruleInputs(cfg, (p) => missing.push(p)).map(({ file, spec }) => ({ path: file, kind: spec.kind || 'rule' }));
+    console.log(JSON.stringify({ configFile: file, configFound: found, files, missing }));
+    return 0;
+  }
 
   if (a.init) {
     if (found) { console.log('config kept as it is: ' + file); return 0; }
@@ -688,7 +765,7 @@ export async function main(argv = process.argv.slice(2)) {
     return 0;
   }
   if (a.set.length) {
-    const raw = found ? JSON.parse(fs.readFileSync(file, 'utf8')) : { ...DEFAULT_CONFIG };
+    const raw = found ? readJson(file) : structuredClone(DEFAULT_CONFIG);
     for (const kv of a.set) {
       const i = String(kv).indexOf('=');
       const key = i > 0 ? kv.slice(0, i) : '';
@@ -718,7 +795,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   let push = null;
   if (a.push) push = await pushReport(report);
-  const needsLook = report.summary.high + report.summary.mid > 0 && (report.diff.first || report.diff.new > 0);
+  const needsLook = report.summary.action > 0 && (report.diff.first || report.diff.newAction > 0);
   if (a.quiet && !needsLook) return 0;
   if (a.json) console.log(JSON.stringify(push ? { ...report, push } : report));
   else {
