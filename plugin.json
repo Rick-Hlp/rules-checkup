@@ -1,6 +1,6 @@
 {
   "name": "rules-checkup",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "A read-only health check for the rules, rosters, notes and memories a multi-assistant space runs on. Finds rules that point at assistants who are gone or switched off, files past their size limit, very long sessions and stale memories. The scan is a plain script: no model calls, nothing edited.",
   "homepage": "https://github.com/Rick-Hlp/rules-checkup",
   "repository": "https://github.com/Rick-Hlp/rules-checkup",
@@ -51,7 +51,7 @@
                 "id": "run",
                 "title": "Run the checkup",
                 "titleZh": "跑一次体检",
-                "prompt": "[Rules Checkup · run] Do exactly this and nothing else. Do not edit, create or delete any rule, note, memory or config file.\n1. Find the checkup script: the `scripts/checkup.mjs` of the installed skill `rules-checkup`. If you cannot see the skill folder, list `~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs` and take the last match.\n2. Run it once: `node <script> --push --json`. Where `node` is missing, use Mira's own runtime: `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira <script> --push --json` (Windows: `%LOCALAPPDATA%\\Programs\\Mira\\Mira.exe`). The script is plain code: it calls no model and changes nothing it checks.\n3. Read the last line of its output. If it holds `\"push\":{\"pushed\":true`, the panel already has the report. Otherwise call the tool `rules_checkup_report_result` with `report` set to that JSON as it is.\n4. Answer the person in their language in one or two plain sentences: how many items need fixing, how many are worth a look, and that the details are in the Rules Checkup panel. Do not paste the list.{selection}"
+                "prompt": "[Rules Checkup · run] Do exactly this and nothing else. Do not edit, create or delete any rule, note, memory or config file.\n1. Find the checkup script: the `scripts/checkup.mjs` of the installed skill `rules-checkup`. If you cannot see the skill folder, list `~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs` and take the last match. On Windows that folder is `%USERPROFILE%\\.mirasim\\plugins\\cache`; search it for `checkup.mjs` under a `rules-checkup` folder.\n2. Run it once: `node <script> --push --json`. Where `node` is missing, use Mira's own runtime: `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira <script> --push --json` (Windows: `%LOCALAPPDATA%\\Programs\\Mira\\Mira.exe`). The script is plain code: it calls no model and changes nothing it checks.\n3. Read the last line of its output. If it holds `\"push\":{\"pushed\":true`, the panel already has the report. Otherwise call the tool `rules_checkup_report_result` with `report` set to that JSON as it is.\n4. Answer the person in their language in one or two plain sentences: how many items need fixing, how many are worth a look, and that the details are in the Rules Checkup panel. Do not paste the list.{selection}"
               },
               {
                 "id": "fix",

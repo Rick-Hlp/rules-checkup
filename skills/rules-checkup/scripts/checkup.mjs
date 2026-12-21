@@ -16,8 +16,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.1.3';
+export const VERSION = '0.1.4';
 const PLUGIN_NAME = 'rules-checkup';
 
 // ───────────────────────── paths & config ─────────────────────────
@@ -40,7 +41,7 @@ export function expand(p, env = process.env) {
 
 export function tilde(p) {
   const h = os.homedir();
-  return p === h || p.startsWith(h + path.sep) ? '~' + p.slice(h.length) : p;
+  return p === h || p.startsWith(h + path.sep) ? '~' + p.slice(h.length).split(path.sep).join('/') : p;
 }
 
 export const DEFAULT_CONFIG = {
@@ -107,8 +108,10 @@ function globRe(pat) {
 // `*` and `?` inside any path segment; no `**`.
 export function glob(pattern) {
   const abs = expand(pattern);
-  const parts = abs.split(path.sep).filter(Boolean);
-  let acc = [path.parse(abs).root];
+  // Split off the root first: on Windows it is "C:\\" and must not come back as a segment.
+  const root = path.parse(abs).root;
+  const parts = abs.slice(root.length).split(/[\\/]/).filter(Boolean);
+  let acc = [root];
   for (const seg of parts) {
     const next = [];
     if (!/[*?]/.test(seg)) {
@@ -672,7 +675,7 @@ export async function main(argv = process.argv.slice(2)) {
   const a = parseArgs(argv);
   if (a.version) { console.log(VERSION); return 0; }
   if (a.help) {
-    console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 15).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     return 0;
   }
   const file = a.config ? expand(a.config) : configPath();
@@ -727,7 +730,7 @@ export async function main(argv = process.argv.slice(2)) {
   return a.strict && report.summary.high > 0 ? 1 : 0;
 }
 
-const isMain = (() => { try { return process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url).pathname); } catch (_) { return false; } })();
+const isMain = (() => { try { return process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch (_) { return false; } })();
 if (isMain) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error('rules-checkup: ' + e.message); process.exitCode = e.code === 'usage' ? 64 : 2; });
 }

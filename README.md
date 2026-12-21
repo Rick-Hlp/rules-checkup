@@ -24,7 +24,9 @@ The scan is one plain script: no model calls, no network, and it never edits wha
 
 In Mira: Settings › Plugins › Mira plugins › Add your own › Add from Git, and enter `Rick-Hlp/rules-checkup`; or download it and choose Add from local folder. Then approve it on its card.
 
-The panel needs Mira desktop or web. The script needs Node 22 or later; without Node, Mira's own runtime runs it (see "Run it without an assistant").
+**Where it works**: the panel opens in Mira desktop (macOS, Windows) and Mira web; the phone has no entry for plugin pages yet. The script is the same file on macOS, Windows and Linux. On Mira web it runs on the computer or cloud space you are connected to and checks that machine's files.
+
+The script needs Node 22 or later; without Node, Mira's own runtime runs it (see "Run it without an assistant").
 
 ## Use
 
@@ -42,6 +44,13 @@ The panel needs Mira desktop or web. The script needs Node 22 or later; without 
 
 ```sh
 node "$(ls -d ~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs | tail -1)" --push
+```
+
+Windows (PowerShell):
+
+```powershell
+$s = (Get-ChildItem "$env:USERPROFILE\.mirasim\plugins\cache" -Recurse -Filter checkup.mjs | Where-Object { $_.FullName -like '*rules-checkup*' } | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+node $s --push
 ```
 
 Without Node, replace `node` with `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira` (Windows: `%LOCALAPPDATA%\Programs\Mira\Mira.exe`).

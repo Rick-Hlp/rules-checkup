@@ -24,7 +24,9 @@
 
 Mira 里：设置 › 插件 › Mira 插件 › 添加你自己的 › 从 Git 添加，填 `Rick-Hlp/rules-checkup`；或者把仓库下载下来，选「从本地文件夹添加」。装完在插件卡片上点批准。
 
-需要 Mira 桌面端或网页端。脚本需要 Node 22 以上；电脑上没有 Node 时可以用 Mira 自带的运行时（见下文「不经过助手直接跑」）。
+**哪里能用**：面板在 Mira 桌面端（macOS、Windows）和网页端都能开，手机端暂时没有插件页面的入口。体检脚本在 macOS、Windows、Linux 上是同一份；用网页端时，脚本跑在你连着的那台电脑或云空间上，查的是那台机器的文件。
+
+脚本需要 Node 22 以上；电脑上没有 Node 时可以用 Mira 自带的运行时（见下文「不经过助手直接跑」）。
 
 ## 怎么用
 
@@ -42,6 +44,13 @@ Mira 里：设置 › 插件 › Mira 插件 › 添加你自己的 › 从 Git 
 
 ```sh
 node "$(ls -d ~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs | tail -1)" --push
+```
+
+Windows（PowerShell）：
+
+```powershell
+$s = (Get-ChildItem "$env:USERPROFILE\.mirasim\plugins\cache" -Recurse -Filter checkup.mjs | Where-Object { $_.FullName -like '*rules-checkup*' } | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+node $s --push
 ```
 
 没有 Node 时，把开头的 `node` 换成 `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira`（Windows 是 `%LOCALAPPDATA%\Programs\Mira\Mira.exe`）。

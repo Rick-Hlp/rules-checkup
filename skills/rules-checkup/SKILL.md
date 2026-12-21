@@ -13,6 +13,8 @@ node scripts/checkup.mjs --push --json   # the same as one JSON line (what the p
 node scripts/checkup.mjs --quiet-if-clean --push   # for a schedule: prints nothing unless something new needs a look
 ```
 
+It runs the same on macOS, Windows and Linux; paths in the config may be written with `/` and `~` on all three.
+
 Where `node` is missing, Mira's own runtime runs it: `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira scripts/checkup.mjs …` (Windows: `%LOCALAPPDATA%\Programs\Mira\Mira.exe`).
 
 If the output says the panel could not be reached (`"pushed":false`), call the tool `rules_checkup_report_result` with `report` set to the JSON from `--json`.
