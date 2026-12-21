@@ -1,0 +1,65 @@
+{
+  "name": "rules-checkup",
+  "version": "0.1.0",
+  "description": "A read-only health check for the rules, rosters, notes and memories a multi-assistant space runs on. Finds rules that point at assistants who are gone or switched off, files past their size limit, very long sessions and stale memories. The scan is a plain script: no model calls, nothing edited.",
+  "author": { "name": "Rick" },
+  "license": "MIT",
+  "keywords": ["rules", "memory", "audit", "hygiene", "roster", "context", "checkup"],
+  "extensions": {
+    "pro.mira": {
+      "apiVersion": 1,
+      "displayName": "Rules Checkup",
+      "displayNameZh": "规矩体检",
+      "descriptionZh": "给多助手空间的规矩、名册、笔记和记忆做只读体检：找出指向已不存在或已停用助手的规则、超长的规则文件、太长的会话和过期的记忆。体检是一个纯脚本，不调模型、不改任何文件；要改的地方由你勾选后再交给助手，改前先备份。",
+      "icon": "pro.mira/assets/icon.png",
+      "cover": "pro.mira/assets/cover.png",
+      "permissions": ["session:read", "session:prompt"],
+      "functions": { "entry": "pro.mira/functions.js", "timeoutSec": 20 },
+      "contributes": {
+        "apps": [
+          {
+            "id": "panel",
+            "title": "Rules Checkup",
+            "titleZh": "规矩体检",
+            "ui": "pro.mira/ui/panel.html",
+            "scope": "session",
+            "surfaces": ["desktop", "web"],
+            "status": true,
+            "prompts": [
+              {
+                "id": "run",
+                "title": "Run the checkup",
+                "titleZh": "跑一次体检",
+                "prompt": "[Rules Checkup · run] Do exactly this and nothing else. Do not edit, create or delete any rule, note, memory or config file.\n1. Find the checkup script: the `scripts/checkup.mjs` of the installed skill `rules-checkup`. If you cannot see the skill folder, list `~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs` and take the last match.\n2. Run it once: `node <script> --push --json`. Where `node` is missing, use Mira's own runtime: `ELECTRON_RUN_AS_NODE=1 /Applications/Mira.app/Contents/MacOS/Mira <script> --push --json` (Windows: `%LOCALAPPDATA%\\Programs\\Mira\\Mira.exe`). The script is plain code: it calls no model and changes nothing it checks.\n3. Read the last line of its output. If it holds `\"push\":{\"pushed\":true`, the panel already has the report. Otherwise call the tool `rules_checkup_report_result` with `report` set to that JSON as it is.\n4. Answer the person in their language in one or two plain sentences: how many items need fixing, how many are worth a look, and that the details are in the Rules Checkup panel. Do not paste the list.{selection}"
+              },
+              {
+                "id": "fix",
+                "title": "Fix the selected items",
+                "titleZh": "处理所选项",
+                "prompt": "[Rules Checkup · fix] The person ticked the findings below in the Rules Checkup panel and asked you to fix exactly these. Rules:\n- Touch only the files these findings name. Anything else you notice goes into your answer, not into a file.\n- Before changing a file, copy it beside itself as `<name>.bak-<YYYYMMDD-HHMMSS>`.\n- Make the smallest change that settles each finding, following its `hint`. Never delete a file: to retire one, move it into an `_archive` folder beside it. For a session that is too long, change nothing — say which session it is and suggest a hand-over summary and a fresh session.\n- A finding that needs a judgement only the person can make (which assistant should replace a missing one, whether a rule still holds) is not yours to guess: leave the file alone and ask in your answer.\n- When done, run the checkup again as in the panel's Run (the `rules-checkup` skill: `node <script> --push --json`) so the panel shows what is left.\n- Answer in the person's language, plainly: what you changed (file, what, backup path), what you left for them to decide, and what the new checkup says.\n\nThe selected findings:{selection}"
+              },
+              {
+                "id": "settings",
+                "title": "Change the settings",
+                "titleZh": "修改设置",
+                "prompt": "[Rules Checkup · settings] The person changed the checkup's thresholds in the panel. Apply exactly the values below with the checkup script of the `rules-checkup` skill, one `--set key=value` per value, in a single run that also refreshes the panel: `node <script> --set sessions.maxContextTokens=<n> --set sessions.recentDays=<n> --set memory.staleDays=<n> --push --json` (only the keys given below). The script backs the config up before writing it. Change nothing else. If its output lacks `\"pushed\":true`, call the tool `rules_checkup_report_result` with `report` set to the printed JSON. Then confirm in one sentence in the person's language.\n\nThe new values:{selection}"
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "report_result",
+            "fn": "reportResult",
+            "description": "Show a Rules Checkup report in the Rules Checkup panel. Pass the JSON printed by the rules-checkup skill's `checkup.mjs --json` unchanged as `report`. Only needed when the script itself could not reach the panel (its output lacks \"pushed\":true).",
+            "input": {
+              "type": "object",
+              "properties": { "report": { "type": "object", "description": "The report object exactly as checkup.mjs printed it." } },
+              "required": ["report"]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

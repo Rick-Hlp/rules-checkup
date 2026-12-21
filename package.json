@@ -1,0 +1,12 @@
+{
+  "name": "rules-checkup",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only health check for the rules, roster, notes and memories of a multi-assistant Mira space.",
+  "license": "MIT",
+  "scripts": {
+    "checkup": "node skills/rules-checkup/scripts/checkup.mjs",
+    "test": "node test/unit.test.mjs"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "lang": "auto",
+  "roster": "~/.mirasim/chat/assistants.json",
+  "rosterBackups": "~/.mirasim/chat/assistants.json.bak*",
+  "ruleFiles": [
+    { "path": "~/.mirasim/chat/matrix-job.md", "maxChars": 8000 },
+    { "path": "~/.mirasim/chat/assistant-memory/*.md", "kind": "notes", "maxLines": 40, "exclude": ["*.archive.md"] },
+    { "path": "~/my-space/rules/ground-rules.md", "maxItems": 12 },
+    { "path": "~/my-space/rules/routing.md" }
+  ],
+  "seatLists": [
+    { "path": "~/my-space/config/pools.json", "keys": ["primary", "backup"] }
+  ],
+  "memoryDirs": ["~/.claude/projects/*/memory"],
+  "sessions": { "dir": "~/.mirasim/sessions", "maxContextTokens": 300000, "recentDays": 7 },
+  "memory": { "staleDays": 30 },
+  "warnRatio": 0.9,
+  "aliases": { "coder-2": ["Coder", "the coding seat"] },
+  "watchNames": ["OLD-SEAT"],
+  "ignore": []
+}

@@ -1,0 +1,548 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules Checkup</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--background, light-dark(#fbfaf8, #17171a));
+    --fg: var(--foreground, light-dark(#1c1b19, #ececec));
+    --panel: var(--card, light-dark(#ffffff, #1f1f23));
+    --line: var(--border, light-dark(#e7e4de, #313136));
+    --dim: var(--muted-foreground, light-dark(#77736b, #9a9aa2));
+    --brand: var(--primary, light-dark(#2f6f5e, #6fc7ae));
+    --on-brand: var(--primary-foreground, light-dark(#ffffff, #10201b));
+    --high: light-dark(#c8372d, #f0766c);
+    --mid: light-dark(#b9770e, #e5b04e);
+    --low: light-dark(#6b7684, #9aa5b3);
+    --ok: light-dark(#2f8f5b, #63c990);
+    --r: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 13.5px/1.55 var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 18px 16px 96px; }
+
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .mark { width: 30px; height: 30px; border-radius: 9px; background: color-mix(in srgb, var(--brand) 14%, transparent); display: grid; place-items: center; flex: none; }
+  .mark svg { width: 18px; height: 18px; stroke: var(--brand); }
+  h1 { font-size: 16px; font-weight: 650; margin: 0; letter-spacing: .01em; }
+  .when { color: var(--dim); font-size: 12px; margin-top: 1px; }
+  .grow { flex: 1; min-width: 0; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 6px 12px; font-weight: 550; white-space: nowrap; transition: background .15s, border-color .15s, transform .05s; }
+  .btn:hover { border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: var(--brand); color: var(--on-brand); border-color: transparent; }
+  .btn.primary:hover { background: color-mix(in srgb, var(--brand) 88%, var(--fg)); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--dim); padding: 4px 8px; font-weight: 500; }
+  .btn.ghost:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .btn[disabled] { opacity: .5; cursor: default; }
+  .btn .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; margin-right: 6px; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hero { display: flex; gap: 18px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; }
+  .ring { position: relative; width: 92px; height: 92px; flex: none; }
+  .ring svg { width: 92px; height: 92px; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 8; }
+  .ring .track { stroke: color-mix(in srgb, var(--fg) 9%, transparent); }
+  .ring .arc { stroke-linecap: round; transition: stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1), stroke .3s; }
+  .ring .num { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring b { display: block; font-size: 26px; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ring span { display: block; font-size: 10.5px; color: var(--dim); margin-top: 3px; }
+  .verdict { font-size: 15px; font-weight: 620; margin-bottom: 2px; }
+  .sub { color: var(--dim); font-size: 12.5px; }
+  .tally { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 12.5px; background: color-mix(in srgb, var(--c) 11%, transparent); color: color-mix(in srgb, var(--c) 82%, var(--fg)); font-weight: 560; }
+  .pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .pill b { font-variant-numeric: tabular-nums; }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0 10px; }
+  .tab { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; color: var(--dim); }
+  .tab b { font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .tab[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .tab:not([aria-pressed="true"]):hover { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
+
+  .group { margin-top: 14px; }
+  .group > h2 { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 620; color: var(--dim); margin: 0 2px 8px; letter-spacing: .02em; }
+  .group > h2 i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .group > h2 .all { margin-left: auto; }
+
+  .item { position: relative; display: flex; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 11px 12px 11px 14px; margin-bottom: 8px; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+  .item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); }
+  .item:hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--line)); }
+  .item.sel { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
+  .item input[type=checkbox] { margin: 3px 0 0; width: 15px; height: 15px; accent-color: var(--brand); flex: none; cursor: pointer; }
+  .body { flex: 1; min-width: 0; }
+  .title { font-weight: 600; overflow-wrap: anywhere; }
+  .new { display: inline-block; font-size: 10.5px; font-weight: 650; padding: 0 6px; border-radius: 5px; margin-left: 6px; vertical-align: 1px; background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--brand); }
+  .detail { color: color-mix(in srgb, var(--fg) 78%, var(--dim)); margin-top: 2px; overflow-wrap: anywhere; }
+  .quote { margin-top: 7px; padding: 6px 9px; border-radius: 7px; background: color-mix(in srgb, var(--fg) 5%, transparent); color: color-mix(in srgb, var(--fg) 72%, var(--dim)); font-size: 12.5px; overflow-wrap: anywhere; }
+  .meter { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--fg) 9%, transparent); margin-top: 8px; max-width: 260px; }
+  .meter { position: relative; }
+  .meter u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--panel); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 45%, transparent); }
+  .meter i { display: block; height: 100%; border-radius: 3px; background: var(--c); }
+  .foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .path { font: 11.5px/1.4 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); color: var(--dim); background: transparent; border: 0; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; max-width: 100%; flex: 1; min-width: 0; }
+  .path span { direction: ltr; unicode-bidi: bidi-override; }
+  .path:hover { color: var(--fg); }
+  .hint { margin-top: 7px; font-size: 12.5px; color: var(--dim); }
+  .hint b { color: color-mix(in srgb, var(--fg) 80%, var(--dim)); font-weight: 560; }
+  .more { display: block; width: 100%; text-align: center; color: var(--dim); border: 1px dashed var(--line); background: transparent; border-radius: var(--r); padding: 7px; font-size: 12.5px; }
+  .more:hover { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); }
+
+  .empty { text-align: center; padding: 44px 20px 36px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+  .empty .big { width: 56px; height: 56px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--c, var(--brand)) 13%, transparent); }
+  .empty .big svg { width: 28px; height: 28px; stroke: var(--c, var(--brand)); }
+  .empty h3 { margin: 0 0 6px; font-size: 15.5px; font-weight: 640; }
+  .empty p { margin: 0 auto; max-width: 420px; color: var(--dim); }
+  .empty .btn { margin-top: 16px; }
+  code.cmd { display: block; margin: 12px auto 0; max-width: 460px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); font: 11.5px/1.5 var(--font-mono, ui-monospace, Menlo, Consolas, monospace); overflow-wrap: anywhere; text-align: left; user-select: all; }
+
+  details.box { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+  details.box > summary { list-style: none; cursor: pointer; padding: 11px 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  details.box > summary::-webkit-details-marker { display: none; }
+  details.box > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim); transform: rotate(45deg); transition: transform .2s; }
+  details.box[open] > summary::after { transform: rotate(-135deg); }
+  details.box > summary small { color: var(--dim); font-weight: 450; }
+  .inner { padding: 2px 14px 14px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .row label { flex: 1; min-width: 0; }
+  .row label small { display: block; color: var(--dim); font-size: 12px; }
+  .row input[type=number] { width: 104px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+  .unit { color: var(--dim); font-size: 12px; width: 44px; }
+  .list { margin: 0; padding: 0; list-style: none; }
+  .list li { padding: 6px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
+  .list code { font: 11.5px/1.4 var(--font-mono, ui-monospace, Menlo, Consolas, monospace); overflow-wrap: anywhere; flex: 1; min-width: 0; }
+  .list small { color: var(--dim); white-space: nowrap; }
+  .cap { color: var(--dim); font-size: 12px; margin: 10px 0 2px; font-weight: 600; }
+  .note { color: var(--dim); font-size: 12.5px; margin-top: 10px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+  .bar { position: sticky; bottom: 12px; margin-top: 16px; display: none; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 14px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.16); backdrop-filter: blur(10px); }
+  .bar.on { display: flex; animation: rise .18s ease-out; }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+  .bar .say { flex: 1; min-width: 0; }
+  .bar .say small { display: block; color: var(--dim); font-size: 12px; }
+  .banner { margin-bottom: 12px; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; background: color-mix(in srgb, var(--mid) 11%, transparent); color: color-mix(in srgb, var(--mid) 70%, var(--fg)); }
+  @media (max-width: 460px) {
+    .hero { flex-direction: column; align-items: flex-start; }
+    header .btn span.t { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l1 2h3v16H5V5h3l1-2z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/></svg></div>
+    <div class="grow"><h1 id="h1"></h1><div class="when" id="when"></div></div>
+    <button class="btn primary" id="run"></button>
+  </header>
+  <div id="banner"></div>
+  <main id="main"></main>
+  <div class="bar" id="bar">
+    <div class="say"><b id="barN"></b><small id="barS"></small></div>
+    <button class="btn ghost" id="barClear"></button>
+    <button class="btn primary" id="barGo"></button>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var sp = window.space || null;
+  var zh = /^zh/i.test(navigator.language || '');
+  var T = function (a, b) { return zh ? a : b; };
+  var $ = function (id) { return document.getElementById(id); };
+  var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  var ICON = {
+    ok: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    scan: '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>'
+  };
+  var SEV = { high: { c: 'var(--high)', zh: '要处理', en: 'To fix' }, mid: { c: 'var(--mid)', zh: '建议看看', en: 'Worth a look' }, low: { c: 'var(--low)', zh: '小提醒', en: 'Minor' } };
+  var CHECKS = [
+    ['all', '全部', 'All'], ['roster', '指错人', 'Roster'], ['status', '状态不符', 'Status'],
+    ['limit', '写太长', 'Size'], ['session', '长会话', 'Sessions'], ['memory', '记忆', 'Memory']
+  ];
+
+  var state = { report: null, tab: 'all', sel: {}, hidden: {}, open: {}, busy: null, busyAt: 0, bound: false, confirm: false, loaded: false };
+
+  function unwrap(r) { return r && typeof r === 'object' && 'value' in r && !('findings' in r) ? r.value : r; }
+  function get(key) { return sp.storage.get(key).then(unwrap, function () { return null; }); }
+  function toast(t) { try { sp.ui.toast(t); } catch (e) { /* no toast here */ } }
+
+  function ago(iso) {
+    var d = new Date(iso), s = (Date.now() - d.getTime()) / 1000;
+    if (!(s >= 0)) return '';
+    if (s < 90) return T('刚刚', 'just now');
+    if (s < 3600) return T(Math.round(s / 60) + ' 分钟前', Math.round(s / 60) + ' min ago');
+    if (s < 86400) return T(Math.round(s / 3600) + ' 小时前', Math.round(s / 3600) + ' h ago');
+    return T(Math.round(s / 86400) + ' 天前', Math.round(s / 86400) + ' d ago');
+  }
+
+  function visible() {
+    var r = state.report;
+    if (!r) return [];
+    return r.findings.filter(function (f) { return !state.hidden[f.id]; });
+  }
+
+  function render() {
+    $('h1').textContent = T('规矩体检', 'Rules Checkup');
+    var r = state.report, run = $('run');
+    var busy = state.busy === 'run';
+    run.innerHTML = '';
+    if (busy) run.appendChild(el('span', 'spin'));
+    run.appendChild(document.createTextNode(busy ? T('体检中…', 'Checking…') : r ? T('重新体检', 'Run again') : T('开始体检', 'Run checkup')));
+    run.disabled = !!state.busy || !state.bound;
+    run.title = state.bound ? '' : T('从任意一个会话里打开本页，才能让助手跑体检', 'Open this page from a session to have its assistant run the checkup');
+    $('when').textContent = r ? T('上次体检：', 'Last run: ') + ago(r.generatedAt) + ' · ' + new Date(r.generatedAt).toLocaleString(zh ? 'zh-CN' : 'en-US', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : T('只读 · 不调模型 · 不改任何文件', 'Read-only · no model calls · nothing edited');
+
+    var banner = $('banner');
+    banner.innerHTML = '';
+    if (!state.bound && state.loaded) banner.appendChild(el('div', 'banner', T('这一页没有绑定会话，只能看上次的结果。从任意一个会话里打开「规矩体检」，就能点按钮重新体检或让助手处理。', 'This page is bound to no session, so it only shows the last result. Open Rules Checkup from a session to run it again or have its assistant fix items.')));
+
+    var main = $('main');
+    main.innerHTML = '';
+    if (!state.loaded) return;
+    if (!r) { main.appendChild(emptyFirst()); renderBar(); return; }
+    main.appendChild(hero(r));
+    var list = visible();
+    if (!list.length) main.appendChild(emptyClean(r));
+    else { main.appendChild(tabs(list)); groups(main, list); }
+    main.appendChild(settingsBox(r));
+    main.appendChild(scopeBox(r));
+    var hid = Object.keys(state.hidden).length;
+    if (hid) main.appendChild(hiddenBox(r));
+    renderBar();
+  }
+
+  function emptyFirst() {
+    var e = el('div', 'empty');
+    var big = el('div', 'big'); big.innerHTML = ICON.scan; e.appendChild(big);
+    e.appendChild(el('h3', '', T('还没体检过', 'No checkup yet')));
+    e.appendChild(el('p', '', T('点一下，助手会跑一个纯脚本，把规矩、名册、笔记和记忆对一遍：谁已经不在了还被点名、哪份规矩写太长、哪个会话拖太久。全程只读。', 'One click and the assistant runs a plain script that cross-checks your rules, roster, notes and memories: who is named but gone, which file grew too long, which session dragged on. Read-only throughout.')));
+    var b = el('button', 'btn primary', T('开始体检', 'Run checkup'));
+    b.disabled = !state.bound || !!state.busy;
+    b.onclick = doRun;
+    e.appendChild(b);
+    if (!state.bound) {
+      e.appendChild(el('p', 'note', T('或者在终端里自己跑：', 'Or run it yourself in a terminal:')));
+      e.appendChild(el('code', 'cmd', 'node "$(ls -d ~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs | tail -1)" --push'));
+    }
+    return e;
+  }
+
+  function emptyClean(r) {
+    var e = el('div', 'empty'); e.style.setProperty('--c', 'var(--ok)'); e.style.marginTop = '14px';
+    var big = el('div', 'big'); big.innerHTML = ICON.ok; e.appendChild(big);
+    e.appendChild(el('h3', '', T('一切正常', 'All clear')));
+    var c = r.checked || {};
+    e.appendChild(el('p', '', T('查了 ' + (c.assistants || 0) + ' 个助手、' + (c.ruleFiles || 0) + ' 份规则与笔记、' + (c.memoryFiles || 0) + ' 份记忆和最近 ' + (c.sessions || 0) + ' 个会话，没有要处理的。',
+      'Checked ' + (c.assistants || 0) + ' assistants, ' + (c.ruleFiles || 0) + ' rule and note files, ' + (c.memoryFiles || 0) + ' memories and ' + (c.sessions || 0) + ' recent sessions. Nothing to do.')));
+    return e;
+  }
+
+  function hero(r) {
+    var list = visible();
+    var n = { high: 0, mid: 0, low: 0 };
+    list.forEach(function (f) { n[f.severity]++; });
+    var score = r.summary && typeof r.summary.score === 'number' ? r.summary.score : 100;
+    var color = n.high ? 'var(--high)' : n.mid ? 'var(--mid)' : 'var(--ok)';
+    var h = el('section', 'hero');
+    var ring = el('div', 'ring');
+    var C = 2 * Math.PI * 40;
+    ring.innerHTML = '<svg viewBox="0 0 92 92"><circle class="track" cx="46" cy="46" r="40"/><circle class="arc" cx="46" cy="46" r="40" stroke="' + color + '" stroke-dasharray="' + C + '" stroke-dashoffset="' + C + '"/></svg>';
+    var num = el('div', 'num'); var inner = el('div'); inner.appendChild(el('b', '', String(score))); inner.appendChild(el('span', '', T('健康分', 'score'))); num.appendChild(inner); ring.appendChild(num);
+    h.appendChild(ring);
+    requestAnimationFrame(function () { var a = ring.querySelector('.arc'); if (a) a.style.strokeDashoffset = String(C * (1 - score / 100)); });
+    var box = el('div', 'grow');
+    box.appendChild(el('div', 'verdict', n.high ? T('有 ' + n.high + ' 处要处理', n.high + (n.high === 1 ? ' item needs' : ' items need') + ' fixing') : n.mid ? T('没有硬伤，有 ' + n.mid + ' 处建议看看', 'Nothing broken; ' + n.mid + ' worth a look') : list.length ? T('状态不错，只有几条小提醒', 'In good shape — a few minor notes') : T('一切正常', 'All clear')));
+    var c = r.checked || {};
+    var sub = T('查了 ' + (c.assistants || 0) + ' 个助手 · ' + (c.ruleFiles || 0) + ' 份规则与笔记 · ' + (c.memoryFiles || 0) + ' 份记忆 · ' + (c.sessions || 0) + ' 个近期会话',
+      (c.assistants || 0) + ' assistants · ' + (c.ruleFiles || 0) + ' rule & note files · ' + (c.memoryFiles || 0) + ' memories · ' + (c.sessions || 0) + ' recent sessions');
+    box.appendChild(el('div', 'sub', sub));
+    if (r.diff && !r.diff.first && (r.diff.new || r.diff.resolved)) box.appendChild(el('div', 'sub', T('比上次：新增 ' + r.diff.new + ' 项，已解决 ' + r.diff.resolved + ' 项', 'Since last run: ' + r.diff.new + ' new, ' + r.diff.resolved + ' resolved')));
+    var tally = el('div', 'tally');
+    ['high', 'mid', 'low'].forEach(function (s) {
+      var p = el('span', 'pill'); p.style.setProperty('--c', SEV[s].c);
+      p.appendChild(el('i')); p.appendChild(el('b', '', String(n[s]))); p.appendChild(document.createTextNode(zh ? SEV[s].zh : SEV[s].en));
+      tally.appendChild(p);
+    });
+    box.appendChild(tally);
+    h.appendChild(box);
+    return h;
+  }
+
+  function tabs(list) {
+    var t = el('div', 'tabs');
+    CHECKS.forEach(function (c) {
+      var n = c[0] === 'all' ? list.length : list.filter(function (f) { return f.check === c[0]; }).length;
+      if (!n && c[0] !== 'all') return;
+      var b = el('button', 'tab', zh ? c[1] : c[2]);
+      b.appendChild(el('b', '', String(n)));
+      b.setAttribute('aria-pressed', String(state.tab === c[0]));
+      b.onclick = function () { state.tab = c[0]; render(); };
+      t.appendChild(b);
+    });
+    return t;
+  }
+
+  function groups(main, list) {
+    var shown = state.tab === 'all' ? list : list.filter(function (f) { return f.check === state.tab; });
+    if (!shown.length) { state.tab = 'all'; shown = list; }
+    ['high', 'mid', 'low'].forEach(function (s) {
+      var of = shown.filter(function (f) { return f.severity === s; });
+      if (!of.length) return;
+      var g = el('section', 'group'); g.style.setProperty('--c', SEV[s].c);
+      var h = el('h2'); h.appendChild(el('i')); h.appendChild(document.createTextNode((zh ? SEV[s].zh : SEV[s].en) + ' · ' + of.length));
+      var every = of.every(function (f) { return state.sel[f.id]; });
+      var all = el('button', 'btn ghost all', every ? T('取消全选', 'Clear') : T('全选', 'Select all'));
+      all.onclick = function () { of.forEach(function (f) { if (every) delete state.sel[f.id]; else state.sel[f.id] = true; }); state.confirm = false; render(); };
+      h.appendChild(all);
+      g.appendChild(h);
+      var key = state.tab + ':' + s, lim = state.open[key] ? of.length : (s === 'low' ? 3 : 6);
+      of.slice(0, lim).forEach(function (f) { g.appendChild(card(f)); });
+      if (of.length > lim) {
+        var m = el('button', 'more', T('再看 ' + (of.length - lim) + ' 项', 'Show ' + (of.length - lim) + ' more'));
+        m.onclick = function () { state.open[key] = true; render(); };
+        g.appendChild(m);
+      }
+      main.appendChild(g);
+    });
+  }
+
+  function card(f) {
+    var it = el('article', 'item' + (state.sel[f.id] ? ' sel' : ''));
+    var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!state.sel[f.id];
+    cb.setAttribute('aria-label', T('选中这一项', 'Select this item'));
+    cb.onchange = function () { if (cb.checked) state.sel[f.id] = true; else delete state.sel[f.id]; state.confirm = false; it.classList.toggle('sel', cb.checked); renderBar(); };
+    it.appendChild(cb);
+    var b = el('div', 'body');
+    var t = el('div', 'title', f.title);
+    if (f.isNew) t.appendChild(el('span', 'new', T('新', 'NEW')));
+    b.appendChild(t);
+    if (f.detail) b.appendChild(el('div', 'detail', f.detail));
+    if (f.meter && f.meter.max > 0) {
+      var m = el('div', 'meter'), bar = el('i');
+      var over = f.meter.have > f.meter.max;
+      bar.style.width = (over ? 100 : Math.round(f.meter.have / f.meter.max * 100)) + '%';
+      if (over) { var tick = el('u'); tick.style.left = Math.round(f.meter.max / f.meter.have * 100) + '%'; m.appendChild(tick); }
+      m.title = f.meter.have.toLocaleString() + ' / ' + f.meter.max.toLocaleString();
+      m.appendChild(bar); b.appendChild(m);
+    }
+    if (f.evidence) b.appendChild(el('div', 'quote', f.evidence));
+    if (f.hint) { var h = el('div', 'hint'); h.appendChild(el('b', '', T('怎么办：', 'What to do: '))); h.appendChild(document.createTextNode(f.hint)); b.appendChild(h); }
+    var foot = el('div', 'foot');
+    if (f.file) {
+      var where = f.file + (f.line ? ':' + f.line : '');
+      var p = el('button', 'path'); p.title = T('点一下复制路径', 'Click to copy the path');
+      p.appendChild(el('span', '', where));
+      p.onclick = function () { copy(where); };
+      foot.appendChild(p);
+    } else foot.appendChild(el('span', 'grow'));
+    var hide = el('button', 'btn ghost', T('不再提醒', 'Dismiss'));
+    hide.title = T('只在这个面板里收起，随时能在底部恢复', 'Hides it in this panel only; restore it at the bottom any time');
+    hide.onclick = function () { state.hidden[f.id] = f.title; delete state.sel[f.id]; saveHidden(); render(); };
+    foot.appendChild(hide);
+    b.appendChild(foot);
+    it.appendChild(b);
+    it.style.setProperty('--c', SEV[f.severity].c);
+    return it;
+  }
+
+  function copy(text) {
+    var done = function () { toast(T('路径已复制', 'Path copied')); };
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
+    function fallback() {
+      var ta = el('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { /* nothing more to try */ }
+      ta.remove();
+    }
+  }
+
+  function settingsBox(r) {
+    var s = r.settings || {};
+    var d = el('details', 'box'); d.id = 'settings'; d.open = !!state.open.settings;
+    d.ontoggle = function () { state.open.settings = d.open; };
+    var sm = el('summary', '', T('体检标准', 'Thresholds')); sm.appendChild(el('small', '', T('多少算「太长」「太久」', 'what counts as too long')));
+    d.appendChild(sm);
+    var inner = el('div', 'inner');
+    var fields = [
+      ['sessions.maxContextTokens', T('会话多长算太长', 'A session is too long past'), T('会话里累计的内容量，单位是千 token', 'the content a session carries, in thousand tokens'), Math.round((s.maxContextTokens || 300000) / 1000), 'k', 50, 5000, 1000],
+      ['sessions.recentDays', T('只看最近几天的会话', 'Look at sessions of the last'), T('更早的会话不查', 'older sessions are skipped'), s.recentDays || 7, T('天', 'days'), 1, 365, 1],
+      ['memory.staleDays', T('「临时」的话放多久算过期', '"Temporary" lines go stale after'), T('写着临时、暂时的条目', 'lines marked temporary or for now'), s.staleDays || 30, T('天', 'days'), 1, 3650, 1]
+    ];
+    var inputs = [];
+    fields.forEach(function (f) {
+      var row = el('div', 'row');
+      var lab = el('label'); lab.textContent = f[1]; lab.appendChild(el('small', '', f[2]));
+      var inp = el('input'); inp.type = 'number'; inp.value = f[3]; inp.min = f[5]; inp.max = f[6];
+      inp.id = 'set-' + f[0]; lab.htmlFor = inp.id;
+      row.appendChild(lab); row.appendChild(inp); row.appendChild(el('span', 'unit', f[4]));
+      inner.appendChild(row);
+      inputs.push({ key: f[0], el: inp, was: f[3], mul: f[7], min: f[5], max: f[6] });
+    });
+    var acts = el('div', 'actions');
+    var save = el('button', 'btn', state.busy === 'settings' ? T('保存中…', 'Saving…') : T('保存并重新体检', 'Save and run again'));
+    save.disabled = !state.bound || !!state.busy;
+    save.onclick = function () {
+      var out = {}, bad = false;
+      inputs.forEach(function (i) {
+        var v = Number(i.el.value);
+        if (!isFinite(v) || v < i.min || v > i.max) { bad = true; return; }
+        if (v !== i.was) out[i.key] = Math.round(v * i.mul);
+      });
+      if (bad) { toast(T('有一项数字超出范围', 'A number is out of range')); return; }
+      if (!Object.keys(out).length) { toast(T('没有改动', 'Nothing changed')); return; }
+      send('settings', out);
+    };
+    acts.appendChild(save);
+    inner.appendChild(acts);
+    inner.appendChild(el('div', 'note', T('各文件的行数/字数上限、要查哪些文件，写在配置文件里：', 'Per-file limits and the list of files live in the config file: ') + (r.configFile || '~/.config/rules-checkup/config.json') + (r.configFound === false ? T('（还没建，现在用的是默认值）', ' (not created yet — defaults in use)') : '')));
+    d.appendChild(inner);
+    return d;
+  }
+
+  function scopeBox(r) {
+    var s = r.settings || {};
+    var d = el('details', 'box'); d.open = !!state.open.scope;
+    d.ontoggle = function () { state.open.scope = d.open; };
+    var n = (s.ruleFiles || []).length + (s.seatLists || []).length + (s.memoryDirs || []).length;
+    var sm = el('summary', '', T('查了哪些地方', 'What is checked')); sm.appendChild(el('small', '', T(n + ' 处来源', n + ' sources')));
+    d.appendChild(sm);
+    var inner = el('div', 'inner');
+    var sect = function (cap, rows) {
+      if (!rows.length) return;
+      inner.appendChild(el('div', 'cap', cap));
+      var ul = el('ul', 'list');
+      rows.forEach(function (x) { var li = el('li'); li.appendChild(el('code', '', x[0])); if (x[1]) li.appendChild(el('small', '', x[1])); ul.appendChild(li); });
+      inner.appendChild(ul);
+    };
+    sect(T('助手名册（以它为准）', 'Roster (the source of truth)'), s.roster ? [[s.roster, '']] : []);
+    sect(T('规则与笔记', 'Rules and notes'), (s.ruleFiles || []).map(function (f) {
+      var lim = [];
+      if (f.maxLines) lim.push(T('≤ ' + f.maxLines + ' 行', '≤ ' + f.maxLines + ' lines'));
+      if (f.maxChars) lim.push(T('≤ ' + f.maxChars + ' 字符', '≤ ' + f.maxChars + ' chars'));
+      if (f.maxItems) lim.push(T('≤ ' + f.maxItems + ' 条', '≤ ' + f.maxItems + ' rules'));
+      return [f.path, lim.join(' · ')];
+    }));
+    sect(T('席位表', 'Seat lists'), (s.seatLists || []).map(function (p) { return [p, '']; }));
+    sect(T('记忆文件夹', 'Memory folders'), (s.memoryDirs || []).map(function (p) { return [p, '']; }));
+    (r.notes || []).forEach(function (t) { inner.appendChild(el('div', 'note', t)); });
+    d.appendChild(inner);
+    return d;
+  }
+
+  function hiddenBox() {
+    var ids = Object.keys(state.hidden);
+    var d = el('details', 'box'); d.open = !!state.open.hidden;
+    d.ontoggle = function () { state.open.hidden = d.open; };
+    var sm = el('summary', '', T('已收起的提醒', 'Dismissed')); sm.appendChild(el('small', '', String(ids.length)));
+    d.appendChild(sm);
+    var inner = el('div', 'inner'); var ul = el('ul', 'list');
+    ids.forEach(function (id) {
+      var li = el('li'); var t = el('span', 'grow', state.hidden[id] === true ? id : state.hidden[id]); t.style.minWidth = '0'; t.style.overflowWrap = 'anywhere';
+      var b = el('button', 'btn ghost', T('恢复', 'Restore'));
+      b.onclick = function () { delete state.hidden[id]; saveHidden(); render(); };
+      li.appendChild(t); li.appendChild(b); ul.appendChild(li);
+    });
+    inner.appendChild(ul); d.appendChild(inner);
+    return d;
+  }
+
+  function saveHidden() { if (sp) sp.storage.set('hidden', state.hidden).catch(function () {}); }
+
+  function renderBar() {
+    var r = state.report, bar = $('bar');
+    var ids = r ? Object.keys(state.sel).filter(function (id) { return r.findings.some(function (f) { return f.id === id && !state.hidden[id]; }); }) : [];
+    bar.classList.toggle('on', ids.length > 0);
+    if (!ids.length) return;
+    $('barN').textContent = T('已选 ' + ids.length + ' 项', ids.length + ' selected');
+    $('barS').textContent = state.confirm
+      ? T('助手会先备份、再改这几处的文件，改完重新体检。确定吗？', 'The assistant backs each file up, edits these places, then runs the checkup again. Go ahead?')
+      : state.bound ? T('交给当前会话的助手处理；只动这几项点名的文件', 'Hand them to this session’s assistant; only the files they name are touched') : T('要从一个会话里打开本页才能交给助手', 'Open this page from a session to hand them over');
+    $('barClear').textContent = state.confirm ? T('再想想', 'Not yet') : T('清空', 'Clear');
+    var go = $('barGo');
+    go.textContent = state.busy === 'fix' ? T('已交给助手…', 'Handed over…') : state.confirm ? T('确定，开始处理', 'Yes, fix them') : T('交给助手处理', 'Have the assistant fix');
+    go.disabled = !state.bound || !!state.busy;
+  }
+
+  $('barClear').onclick = function () { if (state.confirm) state.confirm = false; else state.sel = {}; render(); };
+  $('barGo').onclick = function () {
+    if (!state.confirm) { state.confirm = true; renderBar(); return; }
+    var r = state.report;
+    var picked = r.findings.filter(function (f) { return state.sel[f.id] && !state.hidden[f.id]; }).slice(0, 12).map(function (f) {
+      return { id: f.id, title: f.title, file: f.file, line: f.line, evidence: f.evidence ? f.evidence.slice(0, 120) : undefined, hint: f.hint };
+    });
+    state.confirm = false;
+    send('fix', picked).then(function (ok) { if (ok) { state.sel = {}; render(); } });
+  };
+  $('run').onclick = doRun;
+  function doRun() { send('run'); }
+
+  function send(id, selection) {
+    if (!sp || !state.bound || state.busy) return Promise.resolve(false);
+    state.busy = id; state.busyAt = Date.now(); render();
+    var before = state.report ? state.report.generatedAt : '';
+    return sp.session.send(id, selection).then(function () {
+      toast(id === 'fix' ? T('已交给助手，进展看会话', 'Handed over — follow it in the session') : T('助手正在跑体检，稍等片刻', 'The assistant is running the checkup'));
+      var tries = 0;
+      var t = setInterval(function () {
+        tries++;
+        var fresh = state.report && state.report.generatedAt !== before;
+        if (fresh || tries > 90 || (id === 'fix' && tries > 4)) { clearInterval(t); state.busy = null; render(); }
+      }, 2000);
+      return true;
+    }, function (e) {
+      state.busy = null; render();
+      var code = e && e.code;
+      toast(code === 'no_session' ? T('这一页没有绑定会话，请从会话里重新打开', 'No session is bound — reopen this page from a session')
+        : code === 'not_granted' ? T('插件还没被批准发消息给会话，请在「插件」里批准', 'The plugin is not approved to message the session yet — approve it under Plugins')
+        : T('没发出去：', 'Could not send: ') + ((e && e.message) || code || ''));
+      return false;
+    });
+  }
+
+  function pull() {
+    if (!sp) return Promise.resolve();
+    return get('report').then(function (r) {
+      if (!r || !Array.isArray(r.findings)) return;
+      if (!state.report || state.report.generatedAt !== r.generatedAt) {
+        state.report = r;
+        if (state.busy === 'run' || state.busy === 'settings') state.busy = null;
+        render();
+        status(r);
+      }
+    });
+  }
+
+  function status(r) {
+    var n = visible().filter(function (f) { return f.severity !== 'low'; }).length;
+    try { sp.ui.status(n ? String(n) : T('正常', 'OK'), n ? T('规矩体检：' + n + ' 项待看', 'Rules Checkup: ' + n + ' to look at') : T('规矩体检：一切正常', 'Rules Checkup: all clear')); } catch (e) { /* no status line here */ }
+  }
+
+  function boot() {
+    if (!sp) {
+      state.loaded = true; render();
+      $('main').innerHTML = ''; var e = el('div', 'empty'); e.appendChild(el('h3', '', T('请在 Mira 里打开', 'Open this inside Mira'))); $('main').appendChild(e);
+      return;
+    }
+    try { state.bound = !!sp.session.bound(); } catch (e) { state.bound = false; }
+    Promise.all([get('report'), get('hidden')]).then(function (v) {
+      if (v[0] && Array.isArray(v[0].findings)) state.report = v[0];
+      if (v[1] && typeof v[1] === 'object') state.hidden = v[1];
+      state.loaded = true; render();
+      if (state.report) status(state.report);
+    });
+    if (sp.storage.watch) { try { sp.storage.watch(function () { pull(); }); } catch (e) { /* polling covers it */ } }
+    setInterval(pull, 3000);
+    setInterval(function () { if (state.report && !state.busy) $('when').textContent = $('when').textContent.replace(/^[^·]+·/, T('上次体检：', 'Last run: ') + ago(state.report.generatedAt) + ' ·'); }, 60000);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
