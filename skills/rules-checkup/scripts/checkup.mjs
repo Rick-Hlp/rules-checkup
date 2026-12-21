@@ -626,6 +626,7 @@ export async function pushReport(report) {
       }
       try { ws.close(); } catch (_) { /* closed */ }
       if (done.length) return { pushed: true, to: done, port: c.port };
+      if (lastErr === 'not_approved') return { pushed: false, reason: lastErr };
     } catch (e) { lastErr = e.message; try { ws && ws.close(); } catch (_) { /* closed */ } }
   }
   return { pushed: false, reason: lastErr };
