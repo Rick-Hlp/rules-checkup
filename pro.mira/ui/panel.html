@@ -38,6 +38,8 @@
   .btn:active { transform: translateY(1px); }
   .btn.primary { background: var(--brand); color: var(--on-brand); border-color: transparent; }
   .btn.primary:hover { background: color-mix(in srgb, var(--brand) 88%, var(--fg)); }
+  .btn.fix { padding: 3px 10px; font-size: 12.5px; border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, transparent); }
+  .btn.fix:hover { background: color-mix(in srgb, var(--brand) 14%, transparent); border-color: var(--brand); }
   .btn.ghost { border-color: transparent; background: transparent; color: var(--dim); padding: 4px 8px; font-weight: 500; }
   .btn.ghost:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
   .btn[disabled] { opacity: .5; cursor: default; }
@@ -343,6 +345,11 @@
       p.onclick = function () { copy(where); };
       foot.appendChild(p);
     } else foot.appendChild(el('span', 'grow'));
+    var fix = el('button', 'btn fix', T('交给助手修', 'Have it fixed'));
+    fix.disabled = !state.bound || !!state.busy;
+    fix.title = state.bound ? T('只把这一条交给当前会话的助手；会先问你确认', 'Hands just this one to this session’s assistant; asks you to confirm first') : T('要从一个会话里打开本页才能交给助手', 'Open this page from a session to hand it over');
+    fix.onclick = function () { state.sel = {}; state.sel[f.id] = true; state.confirm = true; render(); };
+    foot.appendChild(fix);
     var hide = el('button', 'btn ghost', T('不再提醒', 'Dismiss'));
     hide.title = T('只在这个面板里收起，随时能在底部恢复', 'Hides it in this panel only; restore it at the bottom any time');
     hide.onclick = function () { state.hidden[f.id] = f.title; delete state.sel[f.id]; saveHidden(); render(); };
@@ -462,7 +469,7 @@
     if (!ids.length) return;
     $('barN').textContent = T('已选 ' + ids.length + ' 项', ids.length + ' selected');
     $('barS').textContent = state.confirm
-      ? T('助手会先备份、再改这几处的文件，改完重新体检。确定吗？', 'The assistant backs each file up, edits these places, then runs the checkup again. Go ahead?')
+      ? T('助手会先备份、再改这几处的文件，改完回读核对并重新体检。确定吗？', 'The assistant backs each file up, edits these places, then runs the checkup again. Go ahead?')
       : state.bound ? T('交给当前会话的助手处理；只动这几项点名的文件', 'Hand them to this session’s assistant; only the files they name are touched') : T('要从一个会话里打开本页才能交给助手', 'Open this page from a session to hand them over');
     $('barClear').textContent = state.confirm ? T('再想想', 'Not yet') : T('清空', 'Clear');
     var go = $('barGo');

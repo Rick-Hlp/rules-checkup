@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 const PLUGIN_NAME = 'rules-checkup';
 
 // ───────────────────────── paths & config ─────────────────────────
