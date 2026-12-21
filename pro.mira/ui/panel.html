@@ -199,13 +199,13 @@
     run.innerHTML = '';
     if (busy) run.appendChild(el('span', 'spin'));
     run.appendChild(document.createTextNode(busy ? T('体检中…', 'Checking…') : r ? T('重新体检', 'Run again') : T('开始体检', 'Run checkup')));
-    run.disabled = !!state.busy || !state.bound;
-    run.title = state.bound ? '' : T('从任意一个会话里打开本页，才能让助手跑体检', 'Open this page from a session to have its assistant run the checkup');
+    run.disabled = !!state.busy;
+    run.title = state.bound ? '' : T('会把要说的话写好，由你发给助手', 'Writes the request for you to send to an assistant');
     $('when').textContent = r ? T('上次体检：', 'Last run: ') + ago(r.generatedAt) + ' · ' + new Date(r.generatedAt).toLocaleString(zh ? 'zh-CN' : 'en-US', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : T('只读 · 不调模型 · 不改任何文件', 'Read-only · no model calls · nothing edited');
 
     var banner = $('banner');
     banner.innerHTML = '';
-    if (!state.bound && state.loaded) banner.appendChild(el('div', 'banner', T('这一页没有绑定会话，只能看上次的结果。从任意一个会话里打开「规矩体检」，就能点按钮重新体检或让助手处理。', 'This page is bound to no session, so it only shows the last result. Open Rules Checkup from a session to run it again or have its assistant fix items.')));
+    if (!state.bound && state.loaded) banner.appendChild(el('div', 'banner', T('这一页是在聊天旁边打开的，没法替你直接叫助手。点下面的按钮，我会把要说的话写好放进输入框（放不进去就复制好），你发给任意一个助手就行；结果出来后这里会自动更新。', 'This page is open beside a chat, so it cannot call an assistant by itself. Press a button and the request is written for you into the message box (or copied): send it to any assistant, and this page updates when the result is in.')));
 
     var main = $('main');
     main.innerHTML = '';
@@ -228,13 +228,9 @@
     e.appendChild(el('h3', '', T('还没体检过', 'No checkup yet')));
     e.appendChild(el('p', '', T('点一下，助手会跑一个纯脚本，把规矩、名册、笔记和记忆对一遍：谁已经不在了还被点名、哪份规矩写太长、哪个会话拖太久。全程只读。', 'One click and the assistant runs a plain script that cross-checks your rules, roster, notes and memories: who is named but gone, which file grew too long, which session dragged on. Read-only throughout.')));
     var b = el('button', 'btn primary', T('开始体检', 'Run checkup'));
-    b.disabled = !state.bound || !!state.busy;
+    b.disabled = !!state.busy;
     b.onclick = doRun;
     e.appendChild(b);
-    if (!state.bound) {
-      e.appendChild(el('p', 'note', T('或者在终端里自己跑：', 'Or run it yourself in a terminal:')));
-      e.appendChild(el('code', 'cmd', 'node "$(ls -d ~/.mirasim/plugins/cache/*/*rules-checkup*/*/skills/rules-checkup/scripts/checkup.mjs | tail -1)" --push'));
-    }
     return e;
   }
 
@@ -347,8 +343,8 @@
       foot.appendChild(p);
     } else foot.appendChild(el('span', 'grow'));
     var fix = el('button', 'btn fix', T('交给助手修', 'Have it fixed'));
-    fix.disabled = !state.bound || !!state.busy;
-    fix.title = state.bound ? T('只把这一条交给当前会话的助手；会先问你确认', 'Hands just this one to this session’s assistant; asks you to confirm first') : T('要从一个会话里打开本页才能交给助手', 'Open this page from a session to hand it over');
+    fix.disabled = !!state.busy;
+    fix.title = T('只把这一条交给助手；会先问你确认', 'Hands just this one to an assistant; asks you to confirm first');
     fix.onclick = function () { state.sel = {}; state.sel[f.id] = true; state.confirm = true; render(); };
     foot.appendChild(fix);
     var hide = el('button', 'btn ghost', T('不再提醒', 'Dismiss'));
@@ -361,8 +357,8 @@
     return it;
   }
 
-  function copy(text) {
-    var done = function () { toast(T('路径已复制', 'Path copied')); };
+  function copy(text, said) {
+    var done = function () { toast(said || T('路径已复制', 'Path copied')); };
     try { navigator.clipboard.writeText(text).then(done, fallback); } catch (e) { fallback(); }
     function fallback() {
       var ta = el('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
@@ -395,7 +391,7 @@
     });
     var acts = el('div', 'actions');
     var save = el('button', 'btn', state.busy === 'settings' ? T('保存中…', 'Saving…') : T('保存并重新体检', 'Save and run again'));
-    save.disabled = !state.bound || !!state.busy;
+    save.disabled = !!state.busy;
     save.onclick = function () {
       var out = {}, bad = false;
       inputs.forEach(function (i) {
@@ -447,7 +443,7 @@
     inner.appendChild(ta);
     var acts = el('div', 'actions');
     var go = el('button', 'btn', state.busy === 'scope' ? T('已交给助手…', 'Handed over…') : T('交给助手改配置', 'Have the assistant change it'));
-    go.disabled = !state.bound || !!state.busy;
+    go.disabled = !!state.busy;
     go.onclick = function () {
       var text = (state.ask || '').trim();
       if (!text) { toast(T('先写一句想怎么调', 'Say what to change first')); return; }
@@ -486,11 +482,11 @@
     $('barN').textContent = T('已选 ' + ids.length + ' 项', ids.length + ' selected');
     $('barS').textContent = state.confirm
       ? T('助手会先备份、再改这几处的文件，改完回读核对并重新体检。确定吗？', 'The assistant backs each file up, edits these places, then runs the checkup again. Go ahead?')
-      : state.bound ? T('交给当前会话的助手处理；只动这几项点名的文件', 'Hand them to this session’s assistant; only the files they name are touched') : T('要从一个会话里打开本页才能交给助手', 'Open this page from a session to hand them over');
+      : state.bound ? T('交给当前会话的助手处理；只动这几项点名的文件', 'Hand them to this session’s assistant; only the files they name are touched') : T('我把要求写好，你发给任意一个助手；只动这几项点名的文件', 'The request is written for you to send to any assistant; only the files they name are touched');
     $('barClear').textContent = state.confirm ? T('再想想', 'Not yet') : T('清空', 'Clear');
     var go = $('barGo');
     go.textContent = state.busy === 'fix' ? T('已交给助手…', 'Handed over…') : state.confirm ? T('确定，开始处理', 'Yes, fix them') : T('交给助手处理', 'Have the assistant fix');
-    go.disabled = !state.bound || !!state.busy;
+    go.disabled = !!state.busy;
   }
 
   $('barClear').onclick = function () { if (state.confirm) state.confirm = false; else state.sel = {}; render(); };
@@ -507,7 +503,8 @@
   function doRun() { send('run'); }
 
   function send(id, selection) {
-    if (!sp || !state.bound || state.busy) return Promise.resolve(false);
+    if (!sp || state.busy) return Promise.resolve(false);
+    if (!state.bound) return handOff(id, selection);
     state.busy = id; state.busyAt = Date.now(); render();
     var before = state.report ? state.report.generatedAt : '';
     return sp.session.send(id, selection).then(function () {
@@ -527,6 +524,28 @@
         : T('没发出去：', 'Could not send: ') + ((e && e.message) || code || ''));
       return false;
     });
+  }
+
+  // No session behind this page (it was opened beside a chat): the panel cannot message an
+  // assistant itself, so it writes the request in plain words for the person to send.
+  function words(id, sel) {
+    var skill = T('请用 rules-checkup 技能', 'Please use the rules-checkup skill to ');
+    if (id === 'run') return skill + T('跑一次规矩体检：运行它的 scripts/checkup.mjs --push。只读，不改任何文件。跑完用一两句话告诉我结果，明细我在「规矩体检」面板里看。', 'run the rules checkup: its scripts/checkup.mjs --push. Read-only, change no file. Tell me the result in a sentence or two; I will read the details in the Rules Checkup panel.');
+    if (id === 'settings') return skill + T('改体检标准并重新体检：运行 scripts/checkup.mjs ', 'change the thresholds and run again: scripts/checkup.mjs ') + Object.keys(sel).map(function (k) { return '--set ' + k + '=' + sel[k]; }).join(' ') + ' --push' + T('。别的都不要动。', '. Change nothing else.');
+    if (id === 'scope') return skill + T('调整体检范围：只改 ~/.config/rules-checkup/config.json（改前备份成 config.json.bak-时间，加进去的路径要先确认存在），不动任何规则、笔记和记忆；改完运行 scripts/checkup.mjs --push 重新体检。我的要求：', 'change what the checkup reads: edit only ~/.config/rules-checkup/config.json (back it up first as config.json.bak-<time>; check that added paths exist), touch no rule, note or memory file; then run scripts/checkup.mjs --push. What I want: ') + sel;
+    var lines = sel.map(function (f, i) { return (i + 1) + '. ' + f.title + (f.file ? T('｜位置：', ' | where: ') + f.file + (f.line ? ':' + f.line : '') : '') + (f.hint ? T('｜做法：', ' | do: ') + f.hint : ''); });
+    return skill + T('处理下面这几条体检结果。规矩：先把要改的文件备份成「文件名.bak-时间」；只动这几条点名的文件；不删除，要退役的挪进旁边的 _archive；改后回读核对；需要我拿主意的（比如换成哪个助手）先问我，不要猜；长会话那种不用改文件，告诉我是哪个会话就行。全部弄完运行 scripts/checkup.mjs --push 重新体检，再用大白话告诉我改了什么、备份在哪。\n',
+      'fix the checkup findings below. Rules: back each file up first as <name>.bak-<time>; touch only the files these findings name; never delete, move retired files into an _archive folder beside them; read each change back; where the choice is mine (which assistant replaces a missing one), ask instead of guessing; a long session needs no file change, just tell me which one. When done run scripts/checkup.mjs --push again and tell me plainly what changed and where the backups are.\n') + lines.join('\n');
+  }
+
+  function handOff(id, selection) {
+    var text = words(id, selection);
+    var filled = function () { toast(T('已填进输入框，检查一下再发送', 'Placed in the message box — check it and send')); return true; };
+    var copied = function () { copy(text, T('已复制。粘贴到任意一个助手的对话里发送', 'Copied. Paste it into a chat with any assistant and send')); return true; };
+    try {
+      if (sp.ui && typeof sp.ui.fillComposer === 'function') return Promise.resolve(sp.ui.fillComposer(text, { mode: 'append' })).then(filled, copied);
+    } catch (e) { /* copy instead */ }
+    return Promise.resolve(copied());
   }
 
   function pull() {

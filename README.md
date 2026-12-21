@@ -28,7 +28,9 @@ The panel needs Mira desktop or web. The script needs Node 22 or later; without 
 
 ## Use
 
-1. **Open the panel.** Go into any session, then right bar › Apps › Plugin pages › Rules Checkup (or ⌘K and type its name). Pin it from the bar's "…" to keep it there.
+1. **Open the panel.** Right bar › Apps › Plugin pages › Rules Checkup (or ⌘K and type its name). Pin it from the bar's "…" to keep it there.
+   - Opened beside a **work session**: the buttons message that session's assistant directly.
+   - Opened beside a **direct message or a channel**: the panel cannot call an assistant by itself, so each button writes the request for you into the message box (or copies it), and you send it to any assistant.
 2. **Run.** Press *Run checkup*. The session's assistant runs the script once; the result shows a few seconds later.
 3. **Read.** A score and three counts at the top. Each finding gives the file and line, the text, and what to do. The tabs filter by kind.
 4. **Act**, one of three ways:
