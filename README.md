@@ -2,11 +2,11 @@
 
 [中文说明](README.zh-CN.md)
 
-Rules Checkup 0.3.0 runs a read-only script over your Mira space’s rules, roster, notes, memories and recent sessions. It checks the actual files on the computer or cloud space that runs it and uses zero model credits.
+Rules Checkup brings broken routes, oversized rules and stale memories into one Mira panel. **The local, read-only scan uses zero model credits.** The health score prioritizes routing failures and lists historical long sessions separately. Use AI review when you want help evaluating contradictions between rules.
 
 ## Install and try it
 
-1. Open **Settings › Plugins › Mira plugins**. Once approved for the market, search for **Rules Checkup**. You can also choose **Add your own › Add from Git** and enter `Rick-Hlp/rules-checkup`, or download and extract 0.3.0 and add the folder. The computer owner or space admin approves the plugin permissions.
+1. Open **Settings › Plugins › Mira plugins**. Once approved for the market, search for **Rules Checkup**. You can also choose **Add your own › Add from Git** and enter `Rick-Hlp/rules-checkup`, or download and extract 0.3.1 and add the folder. The computer owner or space admin approves the plugin permissions.
 2. Beside a work session, open **Apps › Plugin pages › Rules Checkup** in the right sidebar and click **Run checkup**. Beside a direct message or channel, the button drafts or copies the request for you to send to an assistant.
 3. Read the health score and **To address**. Broken routes and assistant status conflicts cost 12 points each. Historical long sessions appear under **Recent usage** without affecting the score. Open a finding to see its suggested next step.
 

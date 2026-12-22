@@ -1,7 +1,7 @@
 {
   "name": "rules-checkup",
-  "version": "0.3.0",
-  "description": "Start with a read-only, zero-credit script check. The panel scores routing and upkeep issues and shows historical long sessions separately. Request an AI rule-conflict review, schedule inspections, or follow the oversized-notes archive guidance.",
+  "version": "0.3.1",
+  "description": "Find broken routes, stale rules and oversized notes with a local, read-only scan that uses zero model credits. The score prioritizes routing failures. Keep optional AI conflict reviews in the panel, schedule inspections and archive long notes with guidance.",
   "homepage": "https://github.com/Rick-Hlp/rules-checkup",
   "repository": "https://github.com/Rick-Hlp/rules-checkup",
   "author": {
@@ -22,7 +22,7 @@
       "apiVersion": 1,
       "displayName": "Rules Checkup",
       "displayNameZh": "规矩体检",
-      "descriptionZh": "打开面板点「开始体检」，用零模型额度的只读脚本查规矩、名册、笔记、记忆和会话。断路由重扣，历史长会话只作参考。可按需在面板查看 AI 规矩冲突审阅、下发定期巡检，或按指引归档超长笔记。",
+      "descriptionZh": "规矩、名册、笔记和记忆，一次本地只读体检。脚本快检零模型额度，健康分优先反映派活故障，历史长会话单列参考。可按需审阅规矩冲突并留存结果，也可安排定期巡检，按指引归档超长笔记。",
       "icon": "pro.mira/assets/icon.png",
       "permissions": [
         "session:read",
@@ -179,7 +179,8 @@
             }
           }
         ]
-      }
+      },
+      "cover": "pro.mira/assets/cover.jpg"
     }
   }
 }
