@@ -6,7 +6,9 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { runCheckup, withDiff, renderText, loadConfig, glob, dataDir, expand } from '../skills/rules-checkup/scripts/checkup.mjs';
+import { reportConflictReview, reportResult } from '../pro.mira/functions.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const script = path.join(root, 'skills/rules-checkup/scripts/checkup.mjs');
@@ -232,6 +234,130 @@ ok('command line: --json is one JSON line; --push without Mira says so and still
   const j = JSON.parse(run('--config', cfgFile, '--push', '--json'));
   assert.equal(j.plugin, 'rules-checkup'); assert.equal(j.push.pushed, false); assert.ok(j.findings.length > 5);
   assert.equal(run('--config', cfgFile, '--quiet-if-clean').trim(), '');   // second run: nothing new
+});
+
+ok('Done and its subsections are skipped only for name checks in notes; headings can be customized or disabled', () => {
+  const content = '# Notes\n## dOnE ###\n- old-bot\n### Older\n- old-bot\n```md\n## Example\n```\n- old-bot\n## Lessons\n- old-bot\n## Previous\n- old-bot\n';
+  const note = w('history/lead.md', content);
+  const rule = w('history/rules.md', content);
+  const local = { ...cfg, ruleFiles: [{ path: note, kind: 'notes' }, { path: rule }] };
+  const hit = (options, file) => runCheckup({ ...local, ...options }, { now }).findings
+    .find((f) => f.file === file && f.check === 'roster');
+  assert.equal(hit({}, note).line, 11);
+  assert.match(hit({}, note).detail, /^2 place/);
+  assert.equal(hit({}, rule).line, 3);
+  assert.equal(hit({ notesHistoryHeadings: [] }, note).line, 3);
+  assert.match(hit({ notesHistoryHeadings: ['Done', 'Previous'] }, note).detail, /^1 place/);
+  assert.ok(runCheckup(local, { now }).findings.some((f) => f.check === 'roster' && f.file.endsWith('pools.json')));
+});
+
+const bigNotes = runCheckup({ ...cfg, ruleFiles: [{ path: w('large/lead.md', '## Lessons\n- Keep all rules\n## Done\n' + '- finished\n'.repeat(41)), kind: 'notes', maxLines: 40 }] }, { now });
+const over = bigNotes.findings.find((f) => f.check === 'limit');
+ok('oversized notes give a safe, concrete archive plan and keep the 40-line limit', () => {
+  assert.deepEqual(over.meter, { have: 44, max: 40 });
+  assert.equal(over.kind, 'notes');
+  assert.match(over.hint, /## Done.*\.archive\.md.*_archive\/.*15.*active lessons and rules/);
+});
+
+const sensitive = 'value-for-testing';
+const excerptFile = w('excerpts/routes.md', '- old-bot: use https://example.test/path?private=1 and ' +
+  ['','Users','example','private notes.md'].join('/') + ' `password=' + sensitive + '` ' + 'long '.repeat(100));
+const excerptReport = runCheckup({ ...cfg, ruleFiles: [{ path: excerptFile }] }, { now });
+const lineFinding = excerptReport.findings.find((f) => f.file === excerptFile);
+ok('line-level evidence is redacted before truncation', () => {
+  assert.ok(excerptReport.evidenceRedacted);
+  assert.equal(lineFinding.line, 1);
+  assert.match(lineFinding.evidence, /^- old-bot:/);
+  assert.match(lineFinding.evidence, /\[url\].*\[path\].*\[redacted\]/);
+  assert.doesNotMatch(lineFinding.evidence, new RegExp(sensitive + '|example'));
+  const longLine = w('excerpts/long.md', '- old-bot: ' + 'word '.repeat(100));
+  const finding = runCheckup({ ...cfg, ruleFiles: [{ path: longLine }] }, { now }).findings.find((f) => f.file === longLine);
+  assert.equal(Array.from(finding.evidence).length, 161);
+  assert.ok(finding.evidence.endsWith('…'));
+});
+
+const mockStore = new Map(), ctx = { space: { storage: {
+  async get(k) { return { value: mockStore.get(k) }; },
+  async set(k, v) { mockStore.set(k, v); },
+} } };
+const conflict = { title: 'Conflicting approvals', detail: 'The two instructions require different approval steps.',
+  suggestion: 'Clarify the scoped exception.', references: [{ file: '~/example/one.md', line: 2 }, { file: '~/example/two.md', line: 9 }] };
+assert.deepEqual(await reportConflictReview({ conflicts: [conflict], unreadable: ['~/example/missing.md'] }, ctx), { ok: true, shown: 1, newConflicts: 1 });
+const conflictReview = mockStore.get('conflictReview');
+ok('review includes dates, both file references and remediation alongside ordinary findings', () => {
+  assert.ok(Number.isFinite(Date.parse(conflictReview.generatedAt)));
+  assert.deepEqual(conflictReview.findings[0].references, conflict.references);
+  assert.equal(conflictReview.findings[0].hint, conflict.suggestion);
+  assert.deepEqual(conflictReview.unreadable, ['~/example/missing.md']);
+});
+await reportResult({ report: excerptReport }, ctx);
+assert.equal((await reportConflictReview({ conflicts: [{ ...conflict, references: [{ file: 'x', line: 0 }] }] }, ctx)).ok, false);
+assert.equal(mockStore.get('conflictReview'), conflictReview);
+assert.equal((await reportConflictReview({ conflicts: [conflict] }, ctx)).newConflicts, 0);
+assert.deepEqual(await reportConflictReview({ conflicts: [] }, ctx), { ok: true, shown: 0, newConflicts: 0 });
+ok('review survives scan pushes and bad submissions, detects repeats, and accepts a clean review', () => {
+  assert.equal(mockStore.get('report'), excerptReport);
+  assert.deepEqual(mockStore.get('conflictReview').findings, []);
+});
+
+// Run the real panel script with just its rendering entry point replaced.
+const panel = fs.readFileSync(path.join(root, 'pro.mira/ui/panel.html'), 'utf8').split('<script>')[1].split('</script>')[0];
+const panelStore = new Map(), sent = [], drafts = [];
+function panelLogic(bound, lang) {
+  const win = { space: {
+    storage: { async set(key, value) { panelStore.set(key, value); } },
+    session: { async send(id, selection) { sent.push({ id, selection, saved: panelStore.get('inspectionPlan') }); } },
+    ui: { fillComposer(text) { drafts.push(text); } },
+  } };
+  vm.runInNewContext(panel.replace('  boot();', '  render = function () {}; state.bound = bound; window.logic = { state, planSelection, savePlan, fixSelection, words, selectedFindings };'),
+    { window: win, bound, navigator: { language: lang }, document: { getElementById: () => ({}) },
+      setTimeout: () => 0, clearTimeout: () => {} });
+  return win.logic;
+}
+const bound = panelLogic(true, 'en'), unbound = panelLogic(false, 'zh');
+bound.state.report = { ...excerptReport, findings: [lineFinding, over] };
+bound.state.review = conflictReview;
+const picked = [lineFinding, over, conflictReview.findings[0]];
+for (const f of picked) bound.state.sel[f.id] = true;
+ok('single and batch fix payloads carry excerpts, archive advice and conflict references', () => {
+  const single = bound.fixSelection(lineFinding);
+  const batch = Array.from(bound.selectedFindings(), bound.fixSelection);
+  assert.equal(single.evidence, lineFinding.evidence);
+  assert.match(batch[1].hint, /## Done/);
+  assert.equal(batch[2].references.length, 2);
+  assert.ok(unbound.words('fix', batch).includes(lineFinding.evidence));
+  bound.state.hidden[picked[2].id] = true;
+  assert.equal(bound.selectedFindings().length, 2);
+  bound.state.report.evidenceRedacted = false;
+  assert.equal(bound.fixSelection(lineFinding).evidence, undefined);
+});
+
+const plan = { frequency: 'custom', day: 'thu', time: '16:30', timeZone: 'Asia/Shanghai', content: 'review', quiet: false };
+await bound.savePlan(plan);
+await unbound.savePlan({ ...plan, frequency: 'off', quiet: true });
+ok('schedule saves before sending, supports presets and custom time, and drafts a disable request without a bound session', () => {
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].id, 'schedule');
+  assert.deepEqual({ ...sent[0].selection }, plan);
+  assert.equal(sent[0].saved.time, '16:30');
+  assert.equal(panelStore.get('inspectionPlan').frequency, 'off');
+  assert.equal(panelStore.get('inspectionPlan').time, null);
+  assert.match(drafts[0], /关闭定期巡检/);
+  assert.equal(bound.planSelection({ ...plan, frequency: 'daily' }).day, null);
+  assert.equal(bound.planSelection({ ...plan, frequency: 'biweekly' }).day, 'mon');
+  assert.equal(bound.planSelection({ ...plan, frequency: 'weekly' }).time, '09:00');
+});
+
+ok('quiet scheduled scans still print new reminders and keep the last report current', () => {
+  const file = w('quiet/config.json', JSON.stringify({ ...cfg, ruleFiles: [], seatLists: [], memoryDirs: [] }));
+  assert.equal(run('--config', file, '--quiet-if-clean', '--json'), '');
+  const note = w('quiet/lead.md', '## Lessons\n- old-bot\n');
+  fs.writeFileSync(file, JSON.stringify({ ...cfg, ruleFiles: [{ path: note, kind: 'notes' }], seatLists: [], memoryDirs: [] }));
+  const result = JSON.parse(run('--config', file, '--quiet-if-clean', '--json'));
+  assert.equal(result.summary.action, 0);
+  assert.equal(result.diff.new, 1);
+  assert.equal(run('--config', file, '--quiet-if-clean', '--json'), '');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(path.dirname(file), 'last-report.json'))).diff.new, 0);
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });

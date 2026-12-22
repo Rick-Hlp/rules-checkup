@@ -17,6 +17,9 @@
       ]
     }
   ],
+  "notesHistoryHeadings": [
+    "Done"
+  ],
   "seatLists": [],
   "memoryDirs": [
     "~/.claude/projects/*/memory"

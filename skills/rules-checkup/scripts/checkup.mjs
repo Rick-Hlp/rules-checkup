@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const PLUGIN_NAME = 'rules-checkup';
 const DAY = 864e5;
 
@@ -81,6 +81,7 @@ export const DEFAULT_CONFIG = {
     { path: '~/.mirasim/chat/matrix-job.md', maxChars: 8000 },
     { path: '~/.mirasim/chat/assistant-memory/*.md', kind: 'notes', maxLines: 40, exclude: ['*.archive.md'] },
   ],
+  notesHistoryHeadings: ['Done'],
   // JSON files that list assistant ids (routing pools…). `keys` names the arrays to read.
   seatLists: [],
   // Folders of memory files with a MEMORY.md index.
@@ -110,7 +111,7 @@ export function loadConfig(file) {
   const cfg = { ...DEFAULT_CONFIG, ...user };
   cfg.sessions = { ...DEFAULT_CONFIG.sessions, ...(user.sessions || {}) };
   cfg.memory = { ...DEFAULT_CONFIG.memory, ...(user.memory || {}) };
-  for (const k of ['ruleFiles', 'seatLists', 'memoryDirs', 'watchNames', 'ignore']) if (!Array.isArray(cfg[k])) cfg[k] = DEFAULT_CONFIG[k];
+  for (const k of ['ruleFiles', 'notesHistoryHeadings', 'seatLists', 'memoryDirs', 'watchNames', 'ignore']) if (!Array.isArray(cfg[k])) cfg[k] = DEFAULT_CONFIG[k];
   if (!cfg.aliases || typeof cfg.aliases !== 'object') cfg.aliases = {};
   return { cfg, found };
 }
@@ -156,6 +157,37 @@ export function glob(pattern) {
 const readText = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'); } catch (_) { return null; } };
 const readJson = (f) => { try { return JSON.parse(readText(f)); } catch (_) { return null; } };
 const cut = (s, n = 140) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return [...t].length > n ? [...t].slice(0, n).join('') + '…' : t; };
+const excerpt = (line) => cut(line
+  .replace(/(?:\b(?:authorization|bearer|api[ _-]?key|access[ _-]?token|token|password|secret|credential)\b|密钥|密码|口令)\s*(?:[:=：]|\bis\b)?\s*.+/iu, '[redacted]')
+  .replace(/(["'`])(?:\/Users\/|\/home\/|[A-Z]:[\\/]Users[\\/])[^\r\n]+?\1/gi, '[path]')
+  .replace(/\b(?:https?|wss?):\/\/[^\s<>"')`]+/gi, '[url]')
+  .replace(/(?:\/Users\/|\/home\/|[A-Z]:[\\/]Users[\\/])[^\s<>"'`]+/gi, '[path]')
+  .replace(/\b(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:codex|claude|acp):[\w-]+|(?:usr_|dm-ai-)[\w+#.-]+)\b/gi, '[redacted]')
+  .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[redacted]'), 160);
+
+// ATX headings close a section only at the same (or a higher) level.
+function historyLines(lines, headings) {
+  const skipped = new Set();
+  let depth = 0, fence = null;
+  for (const [i, line] of lines.entries()) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+    } else if (marker) {
+      fence = marker[1];
+    } else {
+      const heading = /^ {0,3}(#{1,6})\s+(.+?)\s*\r?$/.exec(line);
+      if (heading) {
+        const level = heading[1].length;
+        if (level <= depth) depth = 0;
+        const title = heading[2].replace(/\s+#+$/, '').trim().toLowerCase();
+        if (!depth && headings.has(title)) depth = level;
+      }
+    }
+    if (depth) skipped.add(i);
+  }
+  return skipped;
+}
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const fid = (...parts) => crypto.createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 10);
 const num = (n) => Number(n).toLocaleString('en-US');
@@ -296,6 +328,8 @@ export function runCheckup(cfg, opts = {}) {
     const aliasOf = (id) => aliases.get(id.toLowerCase()) || [];
     const goneM = [...gone.values()].map((g) => ({ g, re: matcherFor(g.id, [...g.names, ...aliasOf(g.id)]) }));
     const liveM = roster.map((a) => ({ a, re: matcherFor(a.id, [a.name, ...aliasOf(a.id)]) }));
+    const headings = new Set((cfg.notesHistoryHeadings ?? DEFAULT_CONFIG.notesHistoryHeadings)
+      .filter((h) => typeof h === 'string').map((h) => h.trim().toLowerCase()).filter(Boolean));
 
     for (const { file, lines, spec } of files) {
       const selfId = spec.kind === 'notes' ? path.basename(file).replace(/\.md$/i, '').toLowerCase() : null;
@@ -303,8 +337,9 @@ export function runCheckup(cfg, opts = {}) {
       const ghost = new Map();
       const saidOff = new Map();
       const stillOn = new Map();
+      const history = selfId && headings.size ? historyLines(lines, headings) : new Set();
       lines.forEach((line, i) => {
-        if (!line.trim()) return;
+        if (history.has(i) || !line.trim()) return;
         for (const { g, re } of goneM) {
           if (g.id.toLowerCase() === selfId) continue;
           re.lastIndex = 0;
@@ -329,7 +364,7 @@ export function runCheckup(cfg, opts = {}) {
           detail: selfId
             ? L('共 ' + at.length + ' 处（第 ' + where(at) + ' 行）。如果只是记录过去的事可以不管；如果是在教人找它干活，就得改。', at.length + ' place(s) (line ' + where(at) + '). Fine if it only records the past; fix it if it tells anyone to hand it work.')
             : L('共 ' + at.length + ' 处（第 ' + where(at) + ' 行）。照这里的写法去派活会派空。', at.length + ' place(s) (line ' + where(at) + '). Work routed by this text goes nowhere.'),
-          evidence: cut(at[0].line),
+          evidence: excerpt(at[0].line),
           hint: L('把这几处换成现在在岗的助手，或删掉这一段。', 'Point these places at an assistant that exists, or remove them.'),
         });
       }
@@ -338,7 +373,7 @@ export function runCheckup(cfg, opts = {}) {
           check: 'status', severity: 'high', file: tilde(file), line: at[0].n, key: 'saidOff:' + a.id,
           title: L('这里说「' + a.name + '」停用了，名册里其实是启用的', 'Says "' + a.name + '" is switched off, but the roster has it on'),
           detail: L('共 ' + at.length + ' 处（第 ' + where(at) + ' 行）。以名册的实时状态为准；同一行里提到多个助手时可能是误报，请看一眼原文。', at.length + ' place(s) (line ' + where(at) + '). The roster is the truth; a line naming several assistants may be a false alarm — read it.'),
-          evidence: cut(at[0].line),
+          evidence: excerpt(at[0].line),
           hint: L('把「停用」的说法删掉或改成现状。', 'Remove the "switched off" wording or bring it up to date.'),
         });
       }
@@ -347,7 +382,7 @@ export function runCheckup(cfg, opts = {}) {
           check: 'status', severity: 'high', file: tilde(file), line: at[0].n, key: 'stillOn:' + a.id,
           title: L('「' + a.name + '」在名册里已停用，这里还当它在用', '"' + a.name + '" is switched off on the roster but still used here'),
           detail: L('共 ' + at.length + ' 处（第 ' + where(at) + ' 行）。', at.length + ' place(s) (line ' + where(at) + ').'),
-          evidence: cut(at[0].line),
+          evidence: excerpt(at[0].line),
           hint: L('要么在名册里重新启用它，要么把这里换成在岗的助手。', 'Either switch it back on, or route to an assistant that is on.'),
         });
       }
@@ -403,10 +438,13 @@ export function runCheckup(cfg, opts = {}) {
       const max = Number(spec[key]);
       if (!(max > 0)) continue;
       if (have > max) {
-        add({ check: 'limit', severity: 'mid', ...(spec.kind === 'notes' ? { section: 'reminder' } : {}), file: tilde(file), key,
+        const notesFile = spec.kind === 'notes';
+        add({ check: 'limit', severity: 'mid', ...(notesFile ? { section: 'reminder', kind: 'notes' } : {}), file: tilde(file), key,
           title: L(path.basename(file) + ' 超长了：' + num(have) + ' ' + unit + '（上限 ' + num(max) + '）', path.basename(file) + ' is over its limit: ' + num(have) + ' ' + unit + ' (limit ' + num(max) + ')'),
           detail: L('超出 ' + num(have - max) + ' ' + unit + '。写得越长，助手每次开工要读的就越多，也越容易漏看。', num(have - max) + ' over. The longer it is, the more every assistant reads on every start — and the more it misses.'),
-          hint: L('把过时的挪去归档，重复的合成一句。', 'Archive what is out of date and merge what repeats.'),
+          hint: notesFile
+            ? L('把 ## Done 中较早的完整历史条目移到同目录对应的 *.archive.md 或 _archive/，保留最近约 15 条和全部现行教训与规则。保留原有归档内容；没有可归档的历史就先说明。', 'Move older complete entries from ## Done to the matching *.archive.md or _archive/ beside the notes. Keep about 15 recent entries and all active lessons and rules. Preserve existing archives; report if there is no suitable history.')
+            : L('把过时的挪去归档，重复的合成一句。', 'Archive what is out of date and merge what repeats.'),
           meter: { have, max } });
       } else if (have >= max * ratio) {
         add({ check: 'limit', severity: 'low', file: tilde(file), key: key + ':near',
@@ -535,12 +573,12 @@ export function runCheckup(cfg, opts = {}) {
     if (expired.length) add({ check: 'memory', severity: 'mid', file: tilde(file), line: expired[0].n, key: 'expired',
       title: L(path.basename(file) + ' 里有 ' + expired.length + ' 条写了到期日，而且已经过了', path.basename(file) + ' has ' + expired.length + ' line(s) whose stated end date has passed'),
       detail: L('第 ' + expired.slice(0, 6).map((x) => x.n).join('、') + ' 行。', 'Line ' + expired.slice(0, 6).map((x) => x.n).join(', ') + '.'),
-      evidence: cut(expired[0].line),
+      evidence: excerpt(expired[0].line),
       hint: L('过期的删掉或挪去归档；还要用就改日期。', 'Delete or archive what expired; change the date if it still holds.') });
     if (stale.length) add({ check: 'memory', severity: 'low', file: tilde(file), line: stale[0].n, key: 'stale',
       title: L(path.basename(file) + ' 里有 ' + stale.length + ' 条「临时」的话已经放了 ' + staleDays + ' 天以上', path.basename(file) + ' has ' + stale.length + ' "temporary" line(s) older than ' + staleDays + ' days'),
       detail: L('第 ' + stale.slice(0, 6).map((x) => x.n).join('、') + ' 行。临时的话放久了会被当成长期规矩。', 'Line ' + stale.slice(0, 6).map((x) => x.n).join(', ') + '. A temporary note left long enough gets read as a standing rule.'),
-      evidence: cut(stale[0].line),
+      evidence: excerpt(stale[0].line),
       hint: L('还算数就去掉「临时」的说法，不算数就删。', 'If it still holds, drop the "temporary" wording; if not, delete it.') });
   }
 
@@ -569,7 +607,7 @@ export function runCheckup(cfg, opts = {}) {
   summary.penalties = penalties;
   summary.byCheck = Object.fromEntries(['roster', 'status', 'limit', 'session', 'memory'].map((c) => [c, kept.filter((f) => f.check === c).length]));
   return {
-    plugin: PLUGIN_NAME, version: VERSION, format: 1, lang, generatedAt: new Date(now).toISOString(),
+    plugin: PLUGIN_NAME, version: VERSION, format: 1, lang, generatedAt: new Date(now).toISOString(), evidenceRedacted: true,
     summary, checked, notes, findings: kept, usage: recentUsage.slice(0, 20),
     settings: {
       maxContextTokens: maxCtx, recentDays, staleDays, warnRatio: ratio,
@@ -795,7 +833,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   let push = null;
   if (a.push) push = await pushReport(report);
-  const needsLook = report.summary.action > 0 && (report.diff.first || report.diff.newAction > 0);
+  const needsLook = report.diff.first ? report.findings.length > 0 : report.diff.new > 0 || report.diff.newAction > 0;
   if (a.quiet && !needsLook) return 0;
   if (a.json) console.log(JSON.stringify(push ? { ...report, push } : report));
   else {

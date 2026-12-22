@@ -36,11 +36,11 @@ The script needs Node 22 or later; without Node, Mira's own runtime runs it (see
 2. **Run.** Press *Run checkup*. The session's assistant runs the script once; the result shows a few seconds later.
 3. **Read.** The score and action count sit at the top. Findings appear under *To address* or *Reminders*. Expand *Recent usage* to see historical long sessions, which carry no score penalty.
 4. **Act**, one of three ways:
-   - **Have it fixed.** Press the button on a finding, or tick several and press *Have the assistant fix*, then confirm. The assistant backs each file up, touches only the files those findings name, never deletes (it moves retired files to `_archive`), reads each change back, and runs the checkup again. Where the choice is yours (which assistant replaces a missing one), it asks instead of guessing.
+   - **Have it fixed.** Press the button on a finding, or tick several and press *Have the assistant fix*, then confirm. The assistant backs each file up, touches only the files those findings name, never deletes (it moves retired files to `_archive`), reads each change back, and runs the checkup again. The request includes short redacted excerpts for line-level findings. For oversized notes it suggests archiving older `## Done` entries and keeping about 15 recent entries and all active lessons and rules. Where the choice is yours (which assistant replaces a missing one), it asks instead of guessing.
    - **Fix it yourself.** Click the path to copy it, edit the file, press *Run again*.
    - **Dismiss.** If a finding is fine as it is, hide it; restore it at the bottom of the page any time.
 
-**Check rule conflicts** asks the current assistant to read each configured rule file and report conflicts, file and line references, impact, and suggested wording in the session. This optional review uses a model and makes no edits.
+**Check rule conflicts** asks the current assistant to read each configured rule file and report conflicts, file and line references, impact, and suggested wording in the session and save the structured result under *Last rule-conflict review*. Each conflict can be handed to the assistant for a fix or dismissed. Scan reports and conflict reviews refresh independently. The optional review uses a model and makes no edits to the rules.
 
 **Run the script without an assistant** from the plugin folder:
 
@@ -93,6 +93,7 @@ Press *Have the assistant change it*. The assistant edits only the checkup's con
 |---|---|
 | `roster`, `rosterBackups` | The roster and its old copies |
 | `ruleFiles` | Rule and notes files to check. Each may carry limits: `maxLines`, `maxChars`, `maxItems` (numbered rules). `kind: "notes"` marks per-assistant notes named `<assistant id>.md`; `exclude` skips file names. Paths may use `*` |
+| `notesHistoryHeadings` | Notes headings whose sections are skipped during assistant-name checks. Default `["Done"]`, case-insensitive, including subheadings. Use `[]` to scan them or list your own headings |
 | `seatLists` | JSON files that list assistant ids; `keys` names the arrays to read |
 | `memoryDirs` | Memory folders with a `MEMORY.md` index |
 | `sessions.maxContextTokens`, `sessions.recentDays` | When a session is too long (default 300,000) and how far back to look (default 7 days) |
@@ -107,19 +108,21 @@ Press *Have the assistant change it*. The assistant edits only the checkup's con
 
 ## On a schedule
 
-Tell an assistant: "run the rules checkup every Monday morning, and stay quiet when nothing is new." It uses `--quiet-if-clean`, which prints nothing unless something new needs a look.
+In *Recurring inspections*, choose Mondays at 09:00, daily at 09:00, every other Monday at 09:00, a custom weekly day and time, or off. Choose the script check (no model use per run) or add a model-backed rule-conflict review. Quiet mode uses `--quiet-if-clean` to suppress ordinary script output when there are no new findings or newly actionable items.
+
+*Send inspection plan* saves the selection in the plugin’s shared settings. In a work session it sends a request to the current assistant. Beside a direct message or channel it drafts the request for you to send. The assistant creates, updates, or disables the recurring job and confirms the outcome. The panel shows the saved selection, including its time zone.
 
 ## Limits, said plainly
 
 - **Matching is by name and can be wrong.** On a line naming several assistants, "says it is off" may pick the wrong one; the finding tells you to read the line, and Dismiss is there for it. Very short ids (`x`) count as a mention only in backticks, as `ai-x` or `@x`.
-- **Notes are read as a dated log.** A removed assistant mentioned there is a minor note, not a broken rule.
+- **Current notes sections still get checked.** A retired assistant mentioned outside the configured historical sections appears as a minor reminder.
 - **Session length comes from Mira's own records.** Agents that record no usage number are skipped.
 - **Having a finding fixed costs credit**, on the assistant of the session you are in. The scan costs none.
 - Scoring starts at 100. Routing and status failures cost 12 points each, capped at 72. Oversized rules cost 3 per file (cap 9), oversized notes 1 per file (cap 4), minor reminders at most 2 in total, and memory issues at most 6. Long sessions marked running with activity in the last 24 hours cost 3 each (cap 9). Other recent long sessions appear as usage references.
 
 ## Permissions
 
-Two: read the current session's title (`session:read`) and send a message into it (`session:prompt`). The messages are five fixed requests in the manifest (run, check rule conflicts, fix the selected, change thresholds, change what is checked); the panel cannot send anything else. It asks for no network host and keeps no program running in the background.
+Two: read the current session's title (`session:read`) and send a message into it (`session:prompt`). The messages are six fixed requests in the manifest (run, check rule conflicts, fix the selected, change thresholds, change what is checked, and apply the inspection plan); the panel cannot send anything else. It asks for no network host and keeps no program running in the background.
 
 ## Develop
 
