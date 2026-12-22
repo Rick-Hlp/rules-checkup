@@ -20,9 +20,11 @@ jobs:
       - run: npm test
       - if: runner.os != 'Windows'
         shell: bash
-        run: test "$(sh skills/rules-checkup/scripts/run.sh --version)" = 0.2.0
+        run: test "$(sh skills/rules-checkup/scripts/run.sh --version)" = "$(node -p 'require("./plugin.json").version')"
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = & skills/rules-checkup/scripts/run.ps1 --version
-          if ($LASTEXITCODE -ne 0 -or $version -ne '0.2.0') { throw "Launcher failed: $version" }
+          if ($LASTEXITCODE -ne 0) { throw "Launcher failed: $version" }
+          $expected = (Get-Content plugin.json -Raw | ConvertFrom-Json).version
+          if ($version -ne $expected) { throw "Expected launcher version $expected, got $version" }
