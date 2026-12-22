@@ -1,6 +1,6 @@
 {
   "name": "rules-checkup",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Find broken routes, stale rules and oversized notes with a local, read-only scan that uses zero model credits. The score prioritizes routing failures. Keep optional AI conflict reviews in the panel, schedule inspections and archive long notes with guidance.",
   "homepage": "https://github.com/Rick-Hlp/rules-checkup",
   "repository": "https://github.com/Rick-Hlp/rules-checkup",
@@ -180,7 +180,7 @@
           }
         ]
       },
-      "cover": "pro.mira/assets/cover.jpg"
+      "cover": "pro.mira/assets/cover.png"
     }
   }
 }
