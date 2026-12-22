@@ -1,7 +1,7 @@
 {
   "name": "rules-checkup",
   "version": "0.3.0",
-  "description": "Read-only health check for Mira rules, rosters, notes, memories and recent sessions. A local script scores routing and upkeep findings. An optional assistant review finds conflicting rules.",
+  "description": "Start with a read-only, zero-credit script check. The panel scores routing and upkeep issues and shows historical long sessions separately. Request an AI rule-conflict review, schedule inspections, or follow the oversized-notes archive guidance.",
   "homepage": "https://github.com/Rick-Hlp/rules-checkup",
   "repository": "https://github.com/Rick-Hlp/rules-checkup",
   "author": {
@@ -22,9 +22,8 @@
       "apiVersion": 1,
       "displayName": "Rules Checkup",
       "displayNameZh": "规矩体检",
-      "descriptionZh": "用只读脚本检查 Mira 的规矩、名册、笔记、记忆与近期会话。评分优先反映派活故障，历史会话单列参考。可按需请助手审阅规矩冲突。",
+      "descriptionZh": "打开面板点「开始体检」，用零模型额度的只读脚本查规矩、名册、笔记、记忆和会话。断路由重扣，历史长会话只作参考。可按需在面板查看 AI 规矩冲突审阅、下发定期巡检，或按指引归档超长笔记。",
       "icon": "pro.mira/assets/icon.png",
-      "cover": "pro.mira/assets/cover.png",
       "permissions": [
         "session:read",
         "session:prompt"

@@ -2,45 +2,21 @@
 
 [中文说明](README.zh-CN.md)
 
-A Mira plugin. It gives the rules, roster, notes and memories of a multi-assistant space a **read-only** health check and lists what has drifted, in plain words. Nothing is changed until you pick a finding and hand it to an assistant.
+Rules Checkup 0.3.0 runs a read-only script over your Mira space’s rules, roster, notes, memories and recent sessions. It checks the actual files on the computer or cloud space that runs it and uses zero model credits.
 
-![The panel](docs/panel-en.jpg)
+## Install and try it
 
-## The problem it solves
+1. Open **Settings › Plugins › Mira plugins**. Once approved for the market, search for **Rules Checkup**. You can also choose **Add your own › Add from Git** and enter `Rick-Hlp/rules-checkup`, or download and extract 0.3.0 and add the folder. The computer owner or space admin approves the plugin permissions.
+2. Beside a work session, open **Apps › Plugin pages › Rules Checkup** in the right sidebar and click **Run checkup**. Beside a direct message or channel, the button drafts or copies the request for you to send to an assistant.
+3. Read the health score and **To address**. Broken routes and assistant status conflicts cost 12 points each. Historical long sessions appear under **Recent usage** without affecting the score. Open a finding to see its suggested next step.
 
-With several assistants, the rules they work by are spread over many files, and those files drift. Nobody cross-checks them, so:
+The same plugin works on macOS, Windows and Linux. Open the panel in plugin-enabled Mira desktop or web. On Mira web, the script checks the connected computer or cloud space.
 
-| What you see | What is behind it | The check |
-|---|---|---|
-| Work is handed over and nobody picks it up | A routing table or seat list still names an assistant that was removed | Roster |
-| A usable assistant is never used, or a switched-off one still gets work | A file says "off" or "on" and the roster says otherwise | Status |
-| Assistants keep missing rules | A rule or notes file grew past the limit you set | Size |
-| Credit drains fast | One session ran for days, and every message in it costs more | Sessions |
-| Assistants act on stale instructions | Memories that are unlisted, undated, past their end date, or "temporary" for months | Memory |
+## Use as needed
 
-The scan is one plain script: no model calls, no network, and it never edits what it reads.
-
-## Install
-
-In Mira: Settings › Plugins › Mira plugins › Add your own › Add from Git, and enter `Rick-Hlp/rules-checkup`; or download it and choose Add from local folder. Then approve it on its card.
-
-**Where it works**: the panel opens in plugin-enabled Mira desktop and Mira web; the phone has no entry for plugin pages yet. The script is the same file on macOS, Windows and Linux. On Mira web it runs on the computer or cloud space you are connected to and checks that machine's files.
-
-The script needs Node 22 or later; without Node, Mira's own runtime runs it (see "Run it without an assistant").
-
-## Use
-
-1. **Open the panel.** Right bar › Apps › Plugin pages › Rules Checkup (or ⌘K and type its name). Pin it from the bar's "…" to keep it there.
-   - Opened beside a **work session**: the buttons message that session's assistant directly.
-   - Opened beside a **direct message or a channel**: the panel cannot call an assistant by itself, so each button writes the request for you into the message box (or copies it), and you send it to any assistant.
-2. **Run.** Press *Run checkup*. The session's assistant runs the script once; the result shows a few seconds later.
-3. **Read.** The score and action count sit at the top. Findings appear under *To address* or *Reminders*. Expand *Recent usage* to see historical long sessions, which carry no score penalty.
-4. **Act**, one of three ways:
-   - **Have it fixed.** Press the button on a finding, or tick several and press *Have the assistant fix*, then confirm. The assistant backs each file up, touches only the files those findings name, never deletes (it moves retired files to `_archive`), reads each change back, and runs the checkup again. The request includes short redacted excerpts for line-level findings. For oversized notes it suggests archiving older `## Done` entries and keeping about 15 recent entries and all active lessons and rules. Where the choice is yours (which assistant replaces a missing one), it asks instead of guessing.
-   - **Fix it yourself.** Click the path to copy it, edit the file, press *Run again*.
-   - **Dismiss.** If a finding is fine as it is, hide it; restore it at the bottom of the page any time.
-
-**Check rule conflicts** asks the current assistant to read each configured rule file and report conflicts, file and line references, impact, and suggested wording in the session and save the structured result under *Last rule-conflict review*. Each conflict can be handed to the assistant for a fix or dismissed. Scan reports and conflict reviews refresh independently. The optional review uses a model and makes no edits to the rules.
+- **Check rule conflicts.** Add your rule files under **What is checked**, then click **Check rule conflicts**. This review uses AI credits. Conflicts, file and line references, impact and suggested changes appear under **Last rule-conflict review**.
+- **Set up recurring inspections.** Under **Recurring inspections**, choose the cadence, time and time zone, whether to add an AI review, and whether to run quietly. Click **Send inspection plan** and check the assistant’s confirmation.
+- **Archive oversized notes.** Follow the size finding’s guidance. Back up the notes and archive older complete `## Done` entries. Keep about 15 recent entries and all active rules and lessons, then run the check again.
 
 **Run the script without an assistant** from the plugin folder:
 
@@ -79,9 +55,8 @@ Your own rule files, routing tables and seat lists are not in the defaults, beca
 
 ## Adjusting it
 
-**Easiest: say it in plain words.** Under *What is checked* at the bottom of the panel there is a text box. For example:
+**Easiest: say it in plain words.** Under *What is checked* at the bottom of the panel there is a text box. Enter your own file paths and limits.
 
-> Add ~/project/rules/ground-rules.md with at most 12 rules, and read ~/project/config/pools.json as a seat list.
 
 Press *Have the assistant change it*. The assistant edits only the checkup's config file (backed up first), touches no rule, note or memory file, and runs the checkup again.
 
@@ -99,7 +74,7 @@ Press *Have the assistant change it*. The assistant edits only the checkup's con
 | `sessions.maxContextTokens`, `sessions.recentDays` | When a session is too long (default 300,000) and how far back to look (default 7 days) |
 | `memory.staleDays` | How long a "temporary" line may stay (default 30) |
 | `warnRatio` | The share of a limit that counts as nearly full (default 0.9) |
-| `aliases` | Other spellings of an assistant, e.g. `{"coder-2": ["the coding seat"]}` |
+| `aliases` | Alternate names used in your space |
 | `watchNames` | Names that must not appear (old seats the backups no longer hold) |
 | `ignore` | Finding ids to leave out for good |
 | `lang` | `zh`, `en`, or `auto` to follow the system |

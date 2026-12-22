@@ -423,7 +423,7 @@
 
   function emptyFirst() {
     var e = el('div', 'empty');
-    e.appendChild(el('p', '', T('用只读脚本检查规矩、助手名册、笔记和近期会话。想查条款之间的冲突，可以另请助手审阅。', 'Run a read-only script to check rules, the assistant roster, notes, and recent sessions. For conflicts between rules, request a separate assistant review.')));
+    e.appendChild(el('p', '', T('点「开始体检」，用只读脚本检查规矩、助手名册、笔记、记忆和近期会话。脚本不消耗模型额度，结果会显示在这里。', 'Click Run checkup to check rules, the assistant roster, notes, memories and recent sessions. The read-only script uses no model credits and shows the result here.')));
     return e;
   }
 
