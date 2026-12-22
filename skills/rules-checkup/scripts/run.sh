@@ -8,11 +8,16 @@ if command -v node >/dev/null 2>&1 && node -e "$probe" >/dev/null 2>&1; then
   exec node "$script_dir/checkup.mjs" "$@"
 fi
 
-mira_on_path=$(command -v Mira || command -v mira || true)
+mira_upper=$(command -v Mira || true)
+mira_lower=$(command -v mira || true)
+home_dir=${HOME:-}
+if [ -z "$home_dir" ]; then
+  home_dir=$(node -p 'require("node:os").homedir()' 2>/dev/null || true)
+fi
 for runtime in "${MIRASIM_RUNTIME:-}" \
-  "/Applications/Mira.app/Contents/MacOS/Mira" "${HOME}/Applications/Mira.app/Contents/MacOS/Mira" \
-  "$mira_on_path" "/opt/Mira/mira" "/opt/Mira/Mira" "/opt/mira/mira" "/usr/lib/mira/mira" \
-  "${HOME}/.local/bin/mira" "${HOME}/Applications"/Mira*.AppImage; do
+  "/Applications/Mira.app/Contents/MacOS/Mira" "${home_dir}/Applications/Mira.app/Contents/MacOS/Mira" \
+  "$mira_upper" "$mira_lower" "/opt/Mira/mira" "/opt/Mira/Mira" "/opt/mira/mira" "/usr/lib/mira/mira" \
+  "${home_dir}/.local/bin/mira" "${home_dir}/Applications"/Mira*.AppImage; do
   if [ -n "$runtime" ] && [ -f "$runtime" ] && [ -x "$runtime" ] &&
     ELECTRON_RUN_AS_NODE=1 "$runtime" -e "$probe" >/dev/null 2>&1; then
     export ELECTRON_RUN_AS_NODE=1

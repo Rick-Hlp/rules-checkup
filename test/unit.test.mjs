@@ -309,8 +309,29 @@ function panelLogic(bound, lang) {
     session: { async send(id, selection) { sent.push({ id, selection, saved: panelStore.get('inspectionPlan') }); } },
     ui: { fillComposer(text) { drafts.push(text); } },
   } };
-  vm.runInNewContext(panel.replace('  boot();', '  render = function () {}; state.bound = bound; window.logic = { state, planSelection, savePlan, fixSelection, words, selectedFindings };'),
-    { window: win, bound, navigator: { language: lang }, document: { getElementById: () => ({}) },
+  const nodes = new Map();
+  function element(tag = 'div') {
+    return {
+      tagName: tag.toUpperCase(), children: [], dataset: {}, attributes: new Map(), open: false,
+      appendChild(child) { this.children.push(child); },
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
+      get firstElementChild() { return this.children[0]; },
+      get lastElementChild() { return this.children.at(-1); },
+      addEventListener() {},
+      setAttribute(key, value) { this.attributes.set(key, value); },
+    };
+  }
+  const document = {
+    createElement: element,
+    createTextNode: (text) => text,
+    getElementById(id) {
+      if (!nodes.has(id)) nodes.set(id, element());
+      return nodes.get(id);
+    },
+  };
+  vm.runInNewContext(panel.replace('  boot();', '  render = function () {}; state.bound = bound; window.logic = { state, planSelection, savePlan, fixSelection, words, selectedFindings, disclosure, explain, presentation, planBox, reviewBox };'),
+    { window: win, bound, navigator: { language: lang }, document,
       setTimeout: () => 0, clearTimeout: () => {} });
   return win.logic;
 }
@@ -346,6 +367,38 @@ ok('schedule saves before sending, supports presets and custom time, and drafts 
   assert.equal(bound.planSelection({ ...plan, frequency: 'daily' }).day, null);
   assert.equal(bound.planSelection({ ...plan, frequency: 'biweekly' }).day, 'mon');
   assert.equal(bound.planSelection({ ...plan, frequency: 'weekly' }).time, '09:00');
+});
+
+ok('the two disclosures start closed and restore an open section without changing the other', () => {
+  assert.equal(bound.planBox().firstElementChild.open, false);
+  assert.equal(bound.reviewBox().open, false);
+  bound.state.open['schedule-plan'] = true;
+  assert.equal(bound.planBox().firstElementChild.open, true);
+  assert.equal(bound.reviewBox().open, false);
+});
+
+ok('the bilingual help covers credit use, conflict reviews, handoff and scoring', () => {
+  assert.equal(bound.explain('intro').items.length, 4);
+  assert.equal(unbound.explain('intro').items.length, 4);
+  assert.match(bound.explain('intro').items[1][1], /zero model credits/);
+  assert.match(unbound.explain('intro').items[2][1], /模型额度/);
+  assert.match(unbound.explain('intro').items[3][1], /由你发送/);
+  assert.match(bound.explain('score').text, /12 points.*1 per file/);
+});
+
+ok('surface hints preserve touch capability and do not classify a narrow desktop browser as a phone', () => {
+  const presentation = bound.presentation;
+  assert.deepEqual({ ...presentation({}, 'Chromium', false, true) }, { surface: 'web', touch: false, narrow: true });
+  assert.deepEqual({ ...presentation(null, 'Electron/38.0', false, false) }, { surface: 'desktop', touch: false, narrow: false });
+  assert.deepEqual({ ...presentation({}, 'iPhone', false, true) }, { surface: 'phone', touch: true, narrow: true });
+  assert.deepEqual({ ...presentation({ surface: 'web' }, 'iPhone', true, true) }, { surface: 'web', touch: true, narrow: true });
+});
+
+if (process.platform === 'linux') ok('Linux globs preserve the case of file names', () => {
+  const upper = w('case/Rules.md', 'upper');
+  const lower = w('case/rules.md', 'lower');
+  assert.deepEqual(glob(path.join(path.dirname(upper), 'R*.md')), [upper]);
+  assert.deepEqual(glob(path.join(path.dirname(lower), 'r*.md')), [lower]);
 });
 
 ok('quiet scheduled scans still print new reminders and keep the last report current', () => {

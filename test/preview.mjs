@@ -16,6 +16,7 @@ window.space={ storage:{ get:function(k){return Promise.resolve(store[k]==null?n
   ui:{ toast:function(t){var d=document.createElement('div');d.id='toast';d.textContent=t;d.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:6px 12px;border-radius:8px;font-size:12px;z-index:9';document.body.appendChild(d);setTimeout(function(){d.remove();},2500);}, status:function(a,b){window.__status=[a,b];}, fillComposer:function(t){window.__filled=t;return Promise.resolve();} } };
 })();
 </script>`;
-const html = fs.readFileSync(path.join(root, 'pro.mira/ui/panel.html'), 'utf8').replace('<script>', mock + '\n<script>').replace('</style>', (scheme ? `:root{color-scheme:${scheme}}` : '') + '</style>');
+const icon = fs.readFileSync(path.join(root, 'pro.mira/assets/icon.png')).toString('base64');
+const html = fs.readFileSync(path.join(root, 'pro.mira/ui/panel.html'), 'utf8').replace('../assets/icon.png', 'data:image/png;base64,' + icon).replace('<script>', mock + '\n<script>').replace('</style>', (scheme ? `:root{color-scheme:${scheme}}` : '') + '</style>');
 fs.writeFileSync(out, html);
 console.log(out);

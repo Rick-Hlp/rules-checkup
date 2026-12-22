@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.3.2';
+export const VERSION = '0.3.3';
 const PLUGIN_NAME = 'rules-checkup';
 const DAY = 864e5;
 
@@ -441,7 +441,7 @@ export function runCheckup(cfg, opts = {}) {
         const notesFile = spec.kind === 'notes';
         add({ check: 'limit', severity: 'mid', ...(notesFile ? { section: 'reminder', kind: 'notes' } : {}), file: tilde(file), key,
           title: L(path.basename(file) + ' 超长了：' + num(have) + ' ' + unit + '（上限 ' + num(max) + '）', path.basename(file) + ' is over its limit: ' + num(have) + ' ' + unit + ' (limit ' + num(max) + ')'),
-          detail: L('超出 ' + num(have - max) + ' ' + unit + '。写得越长，助手每次开工要读的就越多，也越容易漏看。', num(have - max) + ' over. The longer it is, the more every assistant reads on every start — and the more it misses.'),
+          detail: L('超出上限 ' + num(have - max) + ' ' + unit + '。', num(have - max) + ' over the limit.'),
           hint: notesFile
             ? L('把 ## Done 中较早的完整历史条目移到同目录对应的 *.archive.md 或 _archive/，保留最近约 15 条和全部现行教训与规则。保留原有归档内容；没有可归档的历史就先说明。', 'Move older complete entries from ## Done to the matching *.archive.md or _archive/ beside the notes. Keep about 15 recent entries and all active lessons and rules. Preserve existing archives; report if there is no suitable history.')
             : L('把过时的挪去归档，重复的合成一句。', 'Archive what is out of date and merge what repeats.'),
