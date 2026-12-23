@@ -6,7 +6,7 @@ Rules Checkup brings broken routes, oversized rules and stale memories into one 
 
 ## Install and try it
 
-1. Open **Settings › Plugins › Mira plugins**. Once approved for the market, search for **Rules Checkup**. You can also choose **Add your own › Add from Git** and enter `Rick-Hlp/rules-checkup`, or download and extract 0.3.3 and add the folder. The computer owner or space admin approves the plugin permissions.
+1. Open **Settings › Plugins › Mira plugins** and search for **Rules Checkup**. You can also choose **Add your own › Add from Git** and enter `Rick-Hlp/rules-checkup`, or download the source archive from [GitHub Releases](https://github.com/Rick-Hlp/rules-checkup/releases/latest), extract it and add the folder. The computer owner or space admin approves the plugin permissions.
 2. Beside a work session, open **Apps › Plugin pages › Rules Checkup** in the right sidebar and click **Run checkup**. Beside a direct message or channel, the button drafts or copies the request for you to send to an assistant.
 3. Read the health score and **To address**. Broken routes and assistant status conflicts cost 12 points each. Historical long sessions appear under **Recent usage** without affecting the score. Open a finding to see its suggested next step.
 

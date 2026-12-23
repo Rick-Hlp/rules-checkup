@@ -19,7 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '0.3.3';
+export const VERSION = '0.3.4';
 const PLUGIN_NAME = 'rules-checkup';
 const DAY = 864e5;
 

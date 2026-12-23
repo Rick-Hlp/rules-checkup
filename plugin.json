@@ -1,6 +1,6 @@
 {
   "name": "rules-checkup",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Find broken routes, stale rules and oversized notes with a local, read-only scan that uses zero model credits. The score prioritizes routing failures. Keep optional AI conflict reviews in the panel, schedule inspections and archive long notes with guidance.",
   "homepage": "https://github.com/Rick-Hlp/rules-checkup",
   "repository": "https://github.com/Rick-Hlp/rules-checkup",
@@ -20,6 +20,7 @@
   "extensions": {
     "pro.mira": {
       "apiVersion": 1,
+      "category": "agents",
       "displayName": "Rules Checkup",
       "displayNameZh": "规矩体检",
       "descriptionZh": "规矩、名册、笔记和记忆，一次本地只读体检。脚本快检零模型额度，健康分优先反映派活故障，历史长会话单列参考。可按需审阅规矩冲突并留存结果，也可安排定期巡检，按指引归档超长笔记。",
