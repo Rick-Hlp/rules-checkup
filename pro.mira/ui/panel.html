@@ -1068,7 +1068,8 @@
 
   function handOff(id, selection) {
     var text = words(id, selection);
-    var filled = function () { toast(T('已填进输入框，检查一下再发送', 'Placed in the message box — check it and send')); return true; };
+    // Mira 0.0.941+ answers { ok: false, code } when nothing was filled in; older versions answer nothing.
+    var filled = function (r) { if (r && r.ok === false) return copied(); toast(T('已填进输入框，检查一下再发送', 'Placed in the message box — check it and send')); return true; };
     var origin = document.activeElement;
     var copiedMessage = T('请求已复制，粘贴到助手的会话里发送', 'Request copied. Paste it into an assistant’s chat and send.');
     function manualCopy() {
